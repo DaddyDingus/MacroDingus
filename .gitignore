@@ -1,4 +1,6 @@
 node_modules/
+# Database backups contain private household data and authentication material.
+/foundation-backups/
 dist/
 backend/public/
 *.tsbuildinfo
