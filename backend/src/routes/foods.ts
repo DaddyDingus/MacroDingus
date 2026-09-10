@@ -94,9 +94,8 @@ async function recordCompletedSearch(userId: string, query: string, localCount: 
   });
 }
 
-export function registerFoodRoutes(app: FastifyInstance) {
-  app.get("/api/foods", async (req) => {
-    const { q, limit, source } = req.query as { q?: string; limit?: string; source?: string };
+export async function searchLocalFoods(userId: string, query: { q?: string; limit?: string; source?: string }) {
+    const { q, limit, source } = query;
     const take = Math.min(Number(limit) || 20, 50);
     if (!q || q.trim() === "") {
       // `source` scopes the no-query "just list them" path — used by the Add
@@ -120,7 +119,7 @@ export function registerFoodRoutes(app: FastifyInstance) {
     // discard the exact match on broad terms such as "milk".
     const localCandidates = await db.select().from(foods).where(localFoodCondition(trimmed));
     const [learned] = await db.select({ foodId: foodSearchStats.selectedFoodId }).from(foodSearchStats)
-      .where(and(eq(foodSearchStats.userId, req.userId!), eq(foodSearchStats.normalizedQuery, normalizedQuery)))
+      .where(and(eq(foodSearchStats.userId, userId), eq(foodSearchStats.normalizedQuery, normalizedQuery)))
       .limit(1);
     const learnedIds = new Set<string>();
     if (learned?.foodId && !localCandidates.some((food) => food.id === learned.foodId)) {
@@ -147,7 +146,7 @@ export function registerFoodRoutes(app: FastifyInstance) {
       // searched. Personal log history is much smaller than the food library,
       // making this both safer and cheaper for the one/two-letter edge case.
       const loggedRows = await db.select({ foodId: logs.foodId, loggedAt: logs.loggedAt }).from(logs)
-        .where(eq(logs.userId, req.userId!));
+        .where(eq(logs.userId, userId));
       for (const row of loggedRows) {
         if (!candidateIds.has(row.foodId)) continue;
         const current = usage.get(row.foodId);
@@ -182,6 +181,11 @@ export function registerFoodRoutes(app: FastifyInstance) {
     // this SQLite result immediately lets the frontend paint known foods while
     // that slower, separately-debounced request continues in the background.
     return local;
+}
+
+export function registerFoodRoutes(app: FastifyInstance) {
+  app.get("/api/foods", async (req) => {
+    return searchLocalFoods(req.userId!, req.query as { q?: string; limit?: string; source?: string });
   });
 
   app.get("/api/foods/remote", async (req) => {

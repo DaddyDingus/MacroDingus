@@ -95,3 +95,9 @@ For full disaster recovery, copy all of `DATA_DIR`—database, WAL/SHM as applic
 The verified 2026-08-24 off-server recovery set in Backblaze B2 contains the current online SQLite snapshot, progress photos, both permanent Android signing files, and a dedicated Tailscale identity archive. Local-to-remote hashes matched, and download response headers reported AES-256 SSE-B2 encryption. Historical app-local AI key files are deliberately excluded and are no longer used at runtime. Refresh the dedicated Tailscale archive after an intentional node identity change rather than folding its private state into the generic nightly sync.
 
 To recover Android signing, restore both protected files to `android/`, set mode `0600`, and verify the certificate fingerprint before building. To recover Tailscale, restore the state directory first; use `TS_AUTHKEY` only if no restorable state exists. After recovery, deploy, check `/api/health`, `/api/android/version`, Authentik login/logout, a valid and invalid back-channel logout, row counts, photos, and APK signature.
+
+## Recipes cooking batch integration
+
+The existing token-authenticated `POST /api/integrations/recipe-log/ping` also accepts `operation: "search"` with `q` and optional `remote`, or `operation: "food"` with `id`. Local search shares the normal food-search function and uses only the token owner's ranking/history; remote search and resolution use the same OpenFoodFacts adapter. No browser session or caller-selected user ID is accepted.
+
+`POST /api/integrations/recipe-log` optionally accepts a UUID `requestId`. It derives a user-scoped receipt ID for the diary row and writes food and log in one transaction, so concurrent retries return the same entry. Recipes measured batches provide distinct external food IDs; later batches cannot rewrite the nutrition of previous batches. Existing clients without a request ID retain their original behavior.
