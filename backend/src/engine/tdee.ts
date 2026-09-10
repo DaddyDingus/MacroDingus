@@ -169,7 +169,8 @@ export interface AdaptiveTdeeCoverage {
 export function adaptiveTdeeCoverage(
   weighIns: { date: string; weightKg: number }[],
   dailyCalories: { date: string; calories: number }[],
-  windowDays = 21
+  windowDays = 21,
+  trackingStartDate?: string
 ): AdaptiveTdeeCoverage {
   const nutritionDaysRequired = Math.ceil(windowDays * MIN_CALORIE_COVERAGE);
   const weighInsRequired = 2;
@@ -179,7 +180,7 @@ export function adaptiveTdeeCoverage(
   const trend = computeTrend(weighIns);
   const latest = trend[trend.length - 1];
   const windowStart = addDaysToDateString(latest.date, -windowDays);
-  const trendInWindow = trend.filter((point) => point.date >= windowStart);
+  const trendInWindow = trend.filter((point) => point.date >= windowStart && (!trackingStartDate || point.date >= trackingStartDate));
   const first = trendInWindow[0];
   const nutritionDays = first
     ? dailyCalories.filter((day) => day.date >= first.date && day.date <= latest.date).length
@@ -210,7 +211,8 @@ export function adaptiveTdeeCoverage(
 export function estimateAdaptiveTdee(
   weighIns: { date: string; weightKg: number }[],
   dailyCalories: { date: string; calories: number }[],
-  windowDays = 21
+  windowDays = 21,
+  trackingStartDate?: string
 ): AdaptiveTdeeEstimate | null {
   const minCalorieDays = Math.ceil(windowDays * MIN_CALORIE_COVERAGE);
   if (weighIns.length < 2 || dailyCalories.length < minCalorieDays) return null;
@@ -219,7 +221,7 @@ export function estimateAdaptiveTdee(
   const latestDate = trend[trend.length - 1].date;
   const windowStart = addDaysToDateString(latestDate, -windowDays);
 
-  const trendInWindow = trend.filter((t) => t.date >= windowStart);
+  const trendInWindow = trend.filter((t) => t.date >= windowStart && (!trackingStartDate || t.date >= trackingStartDate));
   if (trendInWindow.length < 2) return null;
 
   const firstPoint = trendInWindow[0];

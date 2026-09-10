@@ -1,3 +1,4 @@
+import { trackingWindowForDate } from "../lib/trackingWindow.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { eq, and, isNull, desc } from "drizzle-orm";
@@ -84,6 +85,8 @@ export interface CheckinTargetChanges {
 // union of literal returns so every member carries every key (as `?: undefined`),
 // which quietly defeats `"error" in result` narrowing at the call sites.
 type CheckinRefusal =
+  | { error: "tracking_paused" }
+  | { error: "tracking_rebuilding" }
   | { error: "profile_required" }
   | { error: "weight_required" }
   | { error: "checkin_not_due"; dueDate: string };
@@ -121,6 +124,7 @@ function averageDayTargets(days: { targetCalories: number; targetProteinG: numbe
 export async function planCheckin(userId: string) {
   const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));
   if (!profile) return refuse({ error: "profile_required" });
+  if (profile.trackingMode === "weight_only") return refuse({ error: "tracking_paused" });
 
   // Weekly cadence, enforced server-side (not just a UI hint) — checking in
   // more often doesn't add real signal (the 21-day adaptive-TDEE window and
@@ -128,12 +132,13 @@ export async function planCheckin(userId: string) {
   // and a Coached program's targets would otherwise jitter on every check-in.
   const latestCheckin = await latestCheckinForUser(userId);
   const today = householdDateString();
-  if (latestCheckin) {
-    const dueDate = nextCheckinDueDate(latestCheckin.date, profile.checkInDayOfWeek);
+  const cadenceAnchor = profile.trackingStartedDate && (!latestCheckin || profile.trackingStartedDate > latestCheckin.date) ? profile.trackingStartedDate : latestCheckin?.date;
+  if (cadenceAnchor) {
+    const dueDate = nextCheckinDueDate(cadenceAnchor, profile.checkInDayOfWeek);
     if (today < dueDate) return refuse({ error: "checkin_not_due", dueDate });
   }
 
-  const { weighIns, dailyCalories, dailyProtein } = await gatherAdaptiveTdeeInputs(userId);
+  const { weighIns, dailyCalories, dailyProtein, trackingStartDate } = await gatherAdaptiveTdeeInputs(userId);
   if (weighIns.length === 0) return refuse({ error: "weight_required" });
 
   const trend = computeTrend(weighIns);
@@ -157,7 +162,8 @@ export async function planCheckin(userId: string) {
   const currentTargetCalories = currentTargets?.calories ?? null;
   const currentTargetProteinG = currentTargets?.proteinG ?? null;
 
-  const adaptiveTdee = estimateAdaptiveTdee(weighIns, dailyCalories);
+  const adaptiveTdee = estimateAdaptiveTdee(weighIns, dailyCalories, 21, trackingStartDate);
+  if (trackingStartDate && !adaptiveTdee) return refuse({ error: "tracking_rebuilding" });
   const age = new Date().getFullYear() - profile.birthYear;
   const resolvedGoalRateKgPerWeek = activeGoal ? goalRateKgPerWeek(activeGoal, trendWeightKg) : 0;
   const formulaTdee = macroFactorTdee({
@@ -184,6 +190,7 @@ export async function planCheckin(userId: string) {
       const result = generateCoachedProgramDays({
         weighIns,
         dailyCalories,
+        trackingStartDate,
         sex: profile.sex as "male" | "female",
         age,
         heightCm: profile.heightCm,
@@ -290,8 +297,9 @@ export async function performCheckin(userId: string, getAccessToken?: () => Prom
       .where(eq(programs.id, regenerate.programId));
   }
 
-  const windowStart = latestCheckin ? addDaysToDateString(latestCheckin.date, 1) : addDaysToDateString(today, -6);
-  const windowDays = latestCheckin ? Math.max(1, daysBetween(latestCheckin.date, today)) : 7;
+  const cycleCheckin = latestCheckin && (!profile.trackingStartedDate || latestCheckin.date >= profile.trackingStartedDate) ? latestCheckin : null;
+  const windowStart = cycleCheckin ? addDaysToDateString(cycleCheckin.date, 1) : profile.trackingStartedDate ?? addDaysToDateString(today, -6);
+  const windowDays = Math.max(1, daysBetween(cycleCheckin?.date ?? windowStart, today));
   const inWindow = dailyCalories.filter((d) => d.date >= windowStart && d.date <= today);
   const proteinInWindow = dailyProtein.filter((d) => d.date >= windowStart && d.date <= today);
   const narrativeInput: CheckinNarrativeInput = {
@@ -299,9 +307,9 @@ export async function performCheckin(userId: string, getAccessToken?: () => Prom
     windowDays,
     loggedDays: inWindow.length,
     trendWeightKg,
-    previousTrendWeightKg: latestCheckin?.trendWeightKg ?? null,
+    previousTrendWeightKg: cycleCheckin?.trendWeightKg ?? profile.trackingStartTrendKg ?? null,
     tdee: Math.round(tdee),
-    previousTdee: latestCheckin?.tdee ?? null,
+    previousTdee: cycleCheckin?.tdee ?? null,
     usedAdaptiveTdee: adaptiveTdee !== null,
     avgCaloriesInWindow: inWindow.length > 0 ? inWindow.reduce((s, d) => s + d.calories, 0) / inWindow.length : null,
     // The rate the *program* is set up to deliver, not the rate the goal
@@ -346,6 +354,8 @@ export async function performCheckin(userId: string, getAccessToken?: () => Prom
 // Shared by POST /api/checkins and its preview so a preview can never succeed
 // where the commit behind it would fail, or report the refusal differently.
 function checkinErrorBody(result: CheckinRefusal) {
+  if (result.error === "tracking_paused") return { error: "Nutrition check-ins are paused in weight-only mode." };
+  if (result.error === "tracking_rebuilding") return { error: "Rebuilding your expenditure estimate. Keep weighing in and logging complete food days; your starting targets will stay in place." };
   if (result.error === "checkin_not_due") {
     return { error: `Your next check-in isn't due until ${result.dueDate}.`, dueDate: result.dueDate };
   }
@@ -487,9 +497,9 @@ export function registerCoachRoutes(app: FastifyInstance) {
     const today = householdDateString();
     const since = addDaysToDateString(today, -(take - 1));
 
-    const { weighIns, dailyCalories } = await gatherDailyTdeeSeriesInputs(userId, take);
+    const { weighIns, dailyCalories, breaks } = await gatherDailyTdeeSeriesInputs(userId, take);
 
-    const points: { date: string; tdee: number; fluxKcal: number }[] = [];
+    const points: { date: string; tdee: number; fluxKcal: number; validUntilDate: string | null }[] = [];
     const weighInDates = new Set(weighIns.map((w) => w.date));
     let date = since;
     while (date <= today) {
@@ -497,10 +507,11 @@ export function registerCoachRoutes(app: FastifyInstance) {
       // without a new weigh-in contains no new weight-change information,
       // so it is a held estimate in the chart rather than a filled "fresh"
       // point. The client carries the last real point forward explicitly.
-      if (weighInDates.has(date)) {
+      const tracking = trackingWindowForDate(breaks, date);
+      if (weighInDates.has(date) && !tracking.paused) {
         const weighInsUpToDate = weighIns.filter((w) => w.date <= date);
-        const est = estimateAdaptiveTdee(weighInsUpToDate, dailyCalories);
-        if (est) points.push({ date, tdee: Math.round(est.tdee), fluxKcal: Math.round(est.fluxKcal) });
+        const est = estimateAdaptiveTdee(weighInsUpToDate, dailyCalories, 21, tracking.startDate);
+        if (est) points.push({ date, tdee: Math.round(est.tdee), fluxKcal: Math.round(est.fluxKcal), validUntilDate: breaks.map((period) => period.startedDate).filter((start) => start > date).sort()[0] ?? null });
       }
       date = addDaysToDateString(date, 1);
     }
@@ -515,8 +526,10 @@ export function registerCoachRoutes(app: FastifyInstance) {
     const trendWeightKg = await currentTrendKg(userId);
     const bodyFatPercent = await mostRecentBodyFatPercent(userId);
     const coverageInputs = await gatherAdaptiveTdeeInputs(userId);
-    const expenditureCoverage = adaptiveTdeeCoverage(coverageInputs.weighIns, coverageInputs.dailyCalories);
-    const nextCheckinDue = latestCheckin && profile ? nextCheckinDueDate(latestCheckin.date, profile.checkInDayOfWeek) : null;
+    const expenditureCoverage = adaptiveTdeeCoverage(coverageInputs.weighIns, coverageInputs.dailyCalories, 21, coverageInputs.trackingStartDate);
+    const rebuildingExpenditure = profile?.trackingMode !== "weight_only" && !!profile?.trackingStartedDate && !expenditureCoverage.ready;
+    const cadenceAnchor = profile?.trackingStartedDate && (!latestCheckin || profile.trackingStartedDate > latestCheckin.date) ? profile.trackingStartedDate : latestCheckin?.date;
+    const nextCheckinDue = cadenceAnchor && profile && profile.trackingMode !== "weight_only" && !rebuildingExpenditure ? nextCheckinDueDate(cadenceAnchor, profile.checkInDayOfWeek) : null;
 
     const [activeGoal] = await db
       .select()
@@ -534,6 +547,7 @@ export function registerCoachRoutes(app: FastifyInstance) {
       trendWeightKg,
       bodyFatPercent,
       expenditureCoverage,
+      rebuildingExpenditure,
       daysSinceCheckin: latestCheckin ? daysBetween(latestCheckin.date, currentDate) : null,
       nextCheckinDueDate: nextCheckinDue,
       // True only while the ignore still describes the *current* cycle — a

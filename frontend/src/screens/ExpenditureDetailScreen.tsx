@@ -1,3 +1,4 @@
+import TrackingModeCard from "../components/TrackingModeCard";
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Scale, UtensilsCrossed } from "lucide-react";
@@ -116,7 +117,9 @@ export default function ExpenditureDetailScreen() {
 
   const strategy = checkin?.usedAdaptiveTdee === true ? "adaptive" : checkin?.usedAdaptiveTdee === false ? "formula" : null;
   const coverage = status.data?.expenditureCoverage ?? null;
-  const showAdaptiveReadiness = coverage !== null && strategy !== "adaptive";
+  const paused = status.data?.profile?.trackingMode === "weight_only";
+  const historicalEstimate = paused || (status.data?.profile?.trackingStartedDate && checkin && checkin.date < status.data.profile.trackingStartedDate);
+  const showAdaptiveReadiness = !paused && coverage !== null && (strategy !== "adaptive" || status.data?.rebuildingExpenditure);
 
   // Daily history rows: delta is always against the previous entry in the
   // *full* series (so a row at the visible window's edge still shows a real
@@ -163,6 +166,7 @@ export default function ExpenditureDetailScreen() {
       </header>
 
       <main className="px-4 space-y-3 max-w-md mx-auto">
+        {(paused || status.data?.rebuildingExpenditure) && <TrackingModeCard />}
         {showAdaptiveReadiness && coverage && (
           <div className="tile-enter" style={staggerStyle(block++, 60, 5)}>
             <AdaptiveReadinessCard coverage={coverage} />
@@ -240,13 +244,13 @@ export default function ExpenditureDetailScreen() {
           <StatTile
             value={checkin ? Math.round(kcalToUnit(checkin.tdee, energyUnit)).toLocaleString() : "—"}
             unit={energyUnitLabel(energyUnit)}
-            label="Current Expenditure"
+            label={historicalEstimate ? "Previous Expenditure" : "Current Expenditure"}
             description="The latest estimate of your daily energy expenditure, based on your weight trend and nutrition data."
           />
           <StatTile
             value={strategy === "adaptive" ? "Adaptive" : strategy === "formula" ? "Estimated" : "—"}
             valueClassName="text-lg"
-            label="Current Strategy"
+            label={historicalEstimate ? "Previous Strategy" : "Current Strategy"}
             description={
               <>
                 {strategy === "adaptive" &&

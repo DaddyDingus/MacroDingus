@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { LayoutDashboard, UtensilsCrossed, Target, Menu, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Scale, UtensilsCrossed, Target, Menu, type LucideIcon } from "lucide-react";
 import QuickActionsButton from "./QuickActionsSheet";
 import { useNavVisibility } from "../lib/navVisibility";
 import { useCoachStatus } from "../api/coach";
@@ -100,7 +100,7 @@ export default function BottomNav() {
       }`}
     >
       {TABS_LEFT.map((t) => (
-        <Tab key={t.to} {...t} />
+        <Tab key={t.to} {...(t.to === "/log" && coachStatus.data?.profile?.trackingMode === "weight_only" ? { to: "/scale-weight", label: "Weight", icon: Scale } : t)} />
       ))}
       <QuickActionsButton />
       {TABS_RIGHT.map((t) => (

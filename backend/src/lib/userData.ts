@@ -27,6 +27,7 @@ const CHILD_TABLES: { table: string; key: string; parent: string }[] = [
 // referrers. Verified against `PRAGMA foreign_key_list` for all 20 tables that
 // reference users(id).
 const USER_TABLES = [
+  "tracking_breaks",
   "logs",
   "nutrition_day_statuses",
   "daily_adjustments",

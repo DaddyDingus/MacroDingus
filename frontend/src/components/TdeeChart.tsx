@@ -164,7 +164,7 @@ export default function TdeeChart({
     () =>
       [...dailyFlux]
         .sort((a, b) => a.date.localeCompare(b.date))
-        .map((p) => ({ ts: dayIndex(p.date), tdee: p.tdee, fluxKcal: p.fluxKcal })),
+        .map((p) => ({ ts: dayIndex(p.date), tdee: p.tdee, fluxKcal: p.fluxKcal, validUntil: p.validUntilDate ? dayIndex(p.validUntilDate) : Infinity })),
     [dailyFlux]
   );
 
@@ -187,7 +187,7 @@ export default function TdeeChart({
     let holdIdx = -1;
     for (let ts = windowStart; ts <= windowEnd; ts++) {
       while (holdIdx + 1 < dailyAsc.length && dailyAsc[holdIdx + 1].ts <= ts) holdIdx++;
-      const holding = holdIdx >= 0 ? dailyAsc[holdIdx] : undefined;
+      const holding = holdIdx >= 0 && ts < dailyAsc[holdIdx].validUntil ? dailyAsc[holdIdx] : undefined;
       const isReal = holding !== undefined && holding.ts === ts;
       const holdingTdee = holding !== undefined ? Math.round(kcalToUnit(holding.tdee, energyUnit)) : undefined;
       const flux = holding !== undefined ? kcalToUnit(holding.fluxKcal, energyUnit) : undefined;

@@ -32,7 +32,7 @@ export function sampleDailyExpenditure(
   for (let i = 0; i <= totalDays; i++) {
     const date = addDays(from, i);
     while (holdIdx + 1 < dailyAsc.length && dailyAsc[holdIdx + 1].date <= date) holdIdx++;
-    if (holdIdx >= 0) points.push({ date, tdee: dailyAsc[holdIdx].tdee });
+    if (holdIdx >= 0 && (!dailyAsc[holdIdx].validUntilDate || date < dailyAsc[holdIdx].validUntilDate!)) points.push({ date, tdee: dailyAsc[holdIdx].tdee });
   }
   return points;
 }

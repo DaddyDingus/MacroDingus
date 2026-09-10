@@ -1,3 +1,4 @@
+import TrackingModeCard from "../components/TrackingModeCard";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, Palette, Ruler, CalendarDays, CookingPot, ChevronDown, ChevronRight, AlertTriangle, LogOut, User, Users, Activity, Sparkles, Download, Upload, Database, RefreshCw, ShieldCheck, Share2, Globe2, Smartphone, Footprints, KeyRound } from "lucide-react";
@@ -144,6 +145,8 @@ export default function MoreScreen() {
             </button>
           </div>
         </div>
+
+        <TrackingModeCard />
 
         <section className="tile-enter border border-line bg-surface rounded-2xl overflow-hidden" style={staggerStyle(block++, 60, 5)}>
           <button

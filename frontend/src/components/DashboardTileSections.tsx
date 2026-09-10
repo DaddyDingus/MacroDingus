@@ -74,6 +74,7 @@ export default function DashboardTileSections() {
   const { goal: stepGoal } = useStepGoal();
 
   const checkin = coachStatus.data?.latestCheckin ?? null;
+  const previousSeason = !!(coachStatus.data?.profile?.trackingStartedDate && checkin && checkin.date < coachStatus.data.profile.trackingStartedDate);
   const trendWeightKg = coachStatus.data?.trendWeightKg ?? null;
   const activeGoal = coachStatus.data?.activeGoal ?? null;
   const today = localDateString();
@@ -180,7 +181,7 @@ export default function DashboardTileSections() {
           <DashboardCard
             key={id}
             staggerIndex={staggerIndex}
-            title="Expenditure"
+            title={previousSeason ? "Previous expenditure" : "Expenditure"}
             subtitle={checkin ? formatDayLabel(checkin.date) : "No check-in yet"}
             value={checkin ? fmt(kcalToUnit(checkin.tdee, energyUnit)) : "—"}
             unit={checkin ? energyUnitLabel(energyUnit) : undefined}
@@ -259,7 +260,7 @@ export default function DashboardTileSections() {
           <DashboardCard
             key={id}
             staggerIndex={staggerIndex}
-            title="Weekly update"
+            title={previousSeason ? "Previous update" : "Weekly update"}
             subtitle={checkin ? formatDayLabel(checkin.date) : "No check-in yet"}
             value={daysSince !== null ? daysSince : "—"}
             unit={daysSince !== null ? (daysSince === 0 ? "today" : daysSince === 1 ? "day ago" : "days ago") : undefined}
@@ -445,7 +446,9 @@ export default function DashboardTileSections() {
   return (
     <>
       {CATEGORIES.map((cat) => {
-        const tileIds = layout[cat.id];
+        const weightOnly = coachStatus.data?.profile?.trackingMode === "weight_only";
+        const weightTiles: Record<string, TileId[]> = { insights: ["trendWeight", "scaleWeight"], habits: ["weighInConsistency", "steps"], nutrition: [], bodyMetrics: ["progressPhotos"] };
+        const tileIds = weightOnly ? weightTiles[cat.id] : layout[cat.id];
         if (tileIds.length === 0) return null;
         return (
           <section key={cat.id}>

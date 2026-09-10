@@ -180,6 +180,7 @@ export interface CoachedProgramInput {
   // adaptive estimate, which always wins once there's enough logging
   // history (see the tdee resolution below). Null/undefined when the
   // wizard's own formula estimate was used instead.
+  trackingStartDate?: string;
   initialTdeeOverrideKcal?: number | null;
   calorieFloorKcal: number;
   distributionMode: "even" | "shifted";
@@ -247,7 +248,7 @@ export function generateCoachedProgramDays(input: CoachedProgramInput): CoachedP
   const trend = computeTrend(input.weighIns);
   const trendWeightKg = trend[trend.length - 1].trendKg;
 
-  const adaptive = estimateAdaptiveTdee(input.weighIns, input.dailyCalories);
+  const adaptive = estimateAdaptiveTdee(input.weighIns, input.dailyCalories, 21, input.trackingStartDate);
   const peakWeightKg = Math.max(...input.weighIns.map((w) => w.weightKg));
   const formulaTdee = macroFactorTdee({
     sex: input.sex,

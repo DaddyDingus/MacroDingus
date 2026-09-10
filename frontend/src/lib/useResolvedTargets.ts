@@ -1,3 +1,4 @@
+import { useCoachStatus } from "../api/coach";
 import { usePrograms } from "../api/programs";
 import { useAdjustment } from "../api/adjustments";
 import { useEventPlanDeltas, planDeltaForDate } from "../api/eventPlans";
@@ -25,11 +26,12 @@ export interface ResolvedDayTargets {
 // `targets` prop as pre-resolved — so new callers should use this hook rather
 // than reassembling the pieces.
 export function useResolvedTargets(date: string): ResolvedDayTargets {
+  const status = useCoachStatus();
   const programs = usePrograms();
   const adjustment = useAdjustment(date);
   const planDeltas = useEventPlanDeltas();
 
-  const baseTargets = targetsForDate(programs.data ?? [], date);
+  const baseTargets = status.data?.profile?.trackingMode === "weight_only" && date >= status.data.currentDate ? null : targetsForDate(programs.data ?? [], date);
   const planDelta = planDeltaForDate(planDeltas.data, date);
   const targets = baseTargets ? applyDayDeltas(baseTargets, adjustment.data, planDelta) : null;
 

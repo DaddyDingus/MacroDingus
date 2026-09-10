@@ -281,7 +281,22 @@ export const profiles = sqliteTable("profiles", {
   // a snooze. Setting a real goal makes the card disappear on its own
   // (hasActiveGoal check); this only matters for staying goal-less forever.
   goalPromptDismissedAt: text("goal_prompt_dismissed_at"),
+  trackingMode: text("tracking_mode").notNull().default("calories"),
+  trackingStartedDate: text("tracking_started_date"),
+  trackingStartTrendKg: real("tracking_start_trend_kg"),
 });
+
+// Saved IDs are historical pointers, deliberately not foreign keys: deleting
+// an old goal must not erase the dates on which nutrition was paused.
+export const trackingBreaks = sqliteTable("tracking_breaks", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id),
+  startedDate: text("started_date").notNull(),
+  resumedDate: text("resumed_date"),
+  goalId: text("goal_id"),
+  programId: text("program_id"),
+  createdAt: text("created_at").notNull(),
+}, (table) => ({ userStartedIdx: index("tracking_breaks_user_started_idx").on(table.userId, table.startedDate) }));
 
 // A goal is WHAT you want (target weight + rate), separate from a Program
 // (HOW you'll get there — see below). Historical and re-openable: at most

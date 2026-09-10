@@ -34,6 +34,7 @@ export interface Program {
   startedDate: string;
   endedAt: string | null;
   endedDate: string | null;
+  pausedFromDate?: string | null;
   createdAt: string;
   days: ProgramDay[];
 }

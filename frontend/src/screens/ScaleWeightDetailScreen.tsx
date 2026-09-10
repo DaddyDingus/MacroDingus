@@ -1,3 +1,4 @@
+import LogWeightButton from "../components/LogWeightButton";
 import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
 import { useWeights, useLogWeight, useDeleteWeight } from "../api/weights";
@@ -108,6 +109,7 @@ export default function ScaleWeightDetailScreen() {
       </header>
 
       <main className="px-4 space-y-3 max-w-md mx-auto">
+        <LogWeightButton />
         <div className="tile-enter border border-line bg-surface rounded-2xl p-4" style={staggerStyle(0, 60, 5)}>
           <div className="relative grid grid-cols-2 gap-6">
             <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/10" />

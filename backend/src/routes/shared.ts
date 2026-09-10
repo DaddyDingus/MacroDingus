@@ -1,3 +1,5 @@
+import { trackingWindowForDate } from "../lib/trackingWindow.js";
+import { trackingBreaks } from "../db/schema.js";
 import { eq, and, gte, isNotNull, desc } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { weights, logs, foods, nutritionDayStatuses } from "../db/schema.js";
@@ -107,6 +109,8 @@ function excludeToday<T extends { date: string }>(rows: T[], today: string): T[]
 // Program wizard's Coached generation (which estimates TDEE the exact same
 // way, just doesn't persist a checkins row for it).
 export async function gatherAdaptiveTdeeInputs(userId: string) {
+  const breaks = await db.select().from(trackingBreaks).where(eq(trackingBreaks.userId, userId));
+  const tracking = trackingWindowForDate(breaks, householdDateString());
   const weighIns = await db.select().from(weights).where(eq(weights.userId, userId)).orderBy(weights.date);
 
   const today = householdDateString();
@@ -132,7 +136,7 @@ export async function gatherAdaptiveTdeeInputs(userId: string) {
   // counts for the other.
   const proteinByDate = new Map<string, number>();
   for (const { log, food } of logRows) {
-    if (incompleteDates.has(log.date)) continue;
+    if (incompleteDates.has(log.date) || trackingWindowForDate(breaks, log.date).paused) continue;
     const scaled = scaleNutrition(food, log.quantityGrams);
     caloriesByDate.set(log.date, (caloriesByDate.get(log.date) ?? 0) + scaled.calories);
     proteinByDate.set(log.date, (proteinByDate.get(log.date) ?? 0) + scaled.protein);
@@ -147,6 +151,8 @@ export async function gatherAdaptiveTdeeInputs(userId: string) {
     weighIns: weighIns.map((w) => ({ date: w.date, weightKg: w.weightKg })),
     dailyCalories,
     dailyProtein,
+    trackingStartDate: tracking.startDate,
+    trackingPaused: tracking.paused,
   };
 }
 
@@ -156,6 +162,7 @@ export async function gatherAdaptiveTdeeInputs(userId: string) {
 // window (not just before today), so estimateAdaptiveTdee's trailing window is
 // fully populated even on the very first requested day.
 export async function gatherDailyTdeeSeriesInputs(userId: string, days: number) {
+  const breaks = await db.select().from(trackingBreaks).where(eq(trackingBreaks.userId, userId));
   const weighIns = await db.select().from(weights).where(eq(weights.userId, userId)).orderBy(weights.date);
 
   const today = householdDateString();
@@ -176,7 +183,7 @@ export async function gatherDailyTdeeSeriesInputs(userId: string, days: number) 
 
   const caloriesByDate = new Map<string, number>();
   for (const { log, food } of logRows) {
-    if (incompleteDates.has(log.date)) continue;
+    if (incompleteDates.has(log.date) || trackingWindowForDate(breaks, log.date).paused) continue;
     const calories = scaleNutrition(food, log.quantityGrams).calories;
     caloriesByDate.set(log.date, (caloriesByDate.get(log.date) ?? 0) + calories);
   }
@@ -192,5 +199,6 @@ export async function gatherDailyTdeeSeriesInputs(userId: string, days: number) 
   return {
     weighIns: weighIns.map((w) => ({ date: w.date, weightKg: w.weightKg })),
     dailyCalories,
+    breaks,
   };
 }

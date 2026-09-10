@@ -1,3 +1,4 @@
+import { useCoachStatus } from "../api/coach";
 import { useEffect, useState } from "react";
 import { SHORTCUT_CATALOG, SHORTCUT_COLOR_CATALOG, useDashboardShortcuts, type ShortcutId } from "../lib/shortcuts";
 import useHideOnScroll from "../lib/useHideOnScroll";
@@ -14,6 +15,8 @@ import QuickActionFlow from "./QuickActionFlow";
 // conditionally rendering this component, since it's no longer screen-owned.
 export default function ShortcutsBar() {
   const { shortcuts, colors } = useDashboardShortcuts();
+  const status = useCoachStatus();
+  const visibleShortcuts: ShortcutId[] = status.data?.profile?.trackingMode === "weight_only" ? ["logWeight", "photos"] : shortcuts;
   const [runningAction, setRunningAction] = useState<ShortcutId | null>(null);
   const visible = useHideOnScroll();
   const navHeight = useBottomNavHeight();
@@ -44,7 +47,7 @@ export default function ShortcutsBar() {
         style={{ bottom: navHeight }}
       >
         <div className="bg-dashboardBg border-t border-dashboardDivider flex">
-          {shortcuts.map((id) => {
+          {visibleShortcuts.map((id) => {
             const s = SHORTCUT_CATALOG.find((c) => c.id === id);
             if (!s) return null;
             const Icon = s.icon;

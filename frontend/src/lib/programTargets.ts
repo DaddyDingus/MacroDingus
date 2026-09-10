@@ -16,6 +16,7 @@ export function dayOfWeekFromDateString(date: string): number {
 export function activeProgramForDate(programs: Program[], date: string): Program | null {
   let active: Program | null = null;
   for (const p of programs) {
+    if (p.pausedFromDate && date >= p.pausedFromDate) continue;
     const startDate = p.startedDate;
     if (startDate > date) continue;
     // Keep the ending calendar day attributable to the program (a same-day

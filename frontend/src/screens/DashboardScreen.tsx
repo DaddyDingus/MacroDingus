@@ -1,3 +1,4 @@
+import LogWeightButton from "../components/LogWeightButton";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -29,6 +30,7 @@ export default function DashboardScreen() {
   const dayLog = useDayLog(today);
   const programs = usePrograms();
   const status = useCoachStatus();
+  const weightOnly = status.data?.profile?.trackingMode === "weight_only";
   const ignoreCheckin = useIgnoreCheckin();
   const dismissGoalPrompt = useDismissGoalPrompt();
 
@@ -168,6 +170,7 @@ export default function DashboardScreen() {
         </div>
       </header>
       <main className="px-4 space-y-4 max-w-md mx-auto">
+        {weightOnly && <LogWeightButton />}
         {/* Reuses the exact same illustration the New Goal wizard's own
             intro screen uses (WizardIllustration variant="goal") — tapping
             through leads straight into that same illustrated flow, so this
@@ -177,7 +180,7 @@ export default function DashboardScreen() {
             permanently via the X — for someone who's only ever going to track,
             not set a goal, see goalPromptDismissed. Setting a goal later is
             still reachable via Strategy → New Goal regardless of this flag. */}
-        {!hasActiveGoal && !goalPromptDismissed && !status.isLoading && (
+        {!weightOnly && !hasActiveGoal && !goalPromptDismissed && !status.isLoading && (
           <div className="relative rounded-2xl bg-dashboardCard overflow-hidden">
             <button
               type="button"
@@ -247,10 +250,10 @@ export default function DashboardScreen() {
           </div>
         )}
 
-        <section>
+        {!weightOnly && <section>
           <p className="text-lg font-bold text-ink mb-3">Daily Nutrition</p>
           <DashboardTotalsArcCard totals={totals} targets={targets} />
-        </section>
+        </section>}
 
         <Suspense
           fallback={
@@ -268,12 +271,12 @@ export default function DashboardScreen() {
           <DashboardTileSections />
         </Suspense>
 
-        <button
+        {!weightOnly && <button
           onClick={() => navigate("/dashboard/customize")}
           className="w-full text-center py-2.5 text-xs text-muted border border-line rounded-md active:bg-surface-raised"
         >
           Customise dashboard
-        </button>
+        </button>}
       </main>
 
       {checkInOpen && <CheckInFlow onClose={() => setCheckInOpen(false)} />}

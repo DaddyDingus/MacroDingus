@@ -1,3 +1,4 @@
+import { trackingBreaks } from "../db/schema.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { eq, and, isNull, desc } from "drizzle-orm";
@@ -72,9 +73,11 @@ export function registerProgramRoutes(app: FastifyInstance) {
   app.get("/api/programs", async (req) => {
     const userId = req.userId!;
     const rows = await db.select().from(programs).where(eq(programs.userId, userId)).orderBy(desc(programs.startedAt));
+    const pauses = db.select().from(trackingBreaks).where(eq(trackingBreaks.userId, userId)).all();
     return Promise.all(
       rows.map(async (p) => ({
         ...serializeProgram(p),
+        pausedFromDate: pauses.find((period) => period.programId === p.id)?.startedDate ?? null,
         days: await db.select().from(programDays).where(eq(programDays.programId, p.id)).orderBy(programDays.dayOfWeek),
       }))
     );
@@ -130,7 +133,8 @@ export function registerProgramRoutes(app: FastifyInstance) {
     if (parsed.data.style === "coached") {
       const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));
       if (!profile) return reply.code(400).send({ error: "Set up your profile first" });
-      const { weighIns, dailyCalories } = await gatherAdaptiveTdeeInputs(userId);
+      const { weighIns, dailyCalories, trackingStartDate, trackingPaused } = await gatherAdaptiveTdeeInputs(userId);
+      if (trackingPaused) return reply.code(409).send({ error: "Resume calorie tracking before changing your program." });
       if (weighIns.length === 0) return reply.code(400).send({ error: "Log at least one weight first" });
       const trendWeightKg = computeTrend(weighIns)[weighIns.length - 1].trendKg;
       const targetRateKgPerWeek = goalRateKgPerWeek(goal, trendWeightKg);
@@ -149,6 +153,7 @@ export function registerProgramRoutes(app: FastifyInstance) {
       const result = generateCoachedProgramDays({
         weighIns,
         dailyCalories,
+        trackingStartDate,
         sex: profile.sex as "male" | "female",
         age,
         heightCm: profile.heightCm,
@@ -251,7 +256,8 @@ export function registerProgramRoutes(app: FastifyInstance) {
     const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));
     if (!goal || !profile) return reply.code(400).send({ error: "Missing goal or profile" });
 
-    const { weighIns, dailyCalories } = await gatherAdaptiveTdeeInputs(userId);
+    const { weighIns, dailyCalories, trackingStartDate, trackingPaused } = await gatherAdaptiveTdeeInputs(userId);
+    if (trackingPaused) return reply.code(409).send({ error: "Resume calorie tracking before changing your program." });
     if (weighIns.length === 0) return reply.code(400).send({ error: "Log at least one weight first" });
     const trendWeightKg = computeTrend(weighIns)[weighIns.length - 1].trendKg;
     const targetRateKgPerWeek = goalRateKgPerWeek(goal, trendWeightKg);
@@ -262,6 +268,7 @@ export function registerProgramRoutes(app: FastifyInstance) {
     const result = generateCoachedProgramDays({
       weighIns,
       dailyCalories,
+      trackingStartDate,
       sex: profile.sex as "male" | "female",
       age,
       heightCm: profile.heightCm,

@@ -1,3 +1,5 @@
+import LogWeightButton from "../components/LogWeightButton";
+import TrackingModeCard from "../components/TrackingModeCard";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Pencil, RotateCw, Target, Calendar as CalendarIcon, ChevronDown } from "lucide-react";
@@ -132,6 +134,15 @@ export default function CoachScreen() {
     return <BasicProfileSetup saving={saveProfile.isPending} onSave={(input) => saveProfile.mutate(input)} />;
   }
 
+  if (profile.trackingMode === "weight_only") return <div className="min-h-dvh pb-28 px-4 pt-5 max-w-md mx-auto space-y-4">
+    <h1 className="text-3xl font-bold">Strategy</h1><TrackingModeCard />
+    <p className="text-sm text-muted">Nutrition coaching is paused. Your previous goal and program are saved, and your weight trend continues.</p>
+    <LogWeightButton />
+    <button onClick={() => navigate("/weight")} className="w-full rounded-full border border-line py-3">View weight trend</button>
+    <button onClick={() => navigate("/log")} className="w-full rounded-full border border-line py-3">Food history</button>
+    <button onClick={() => navigate("/checkin-journal")} className="w-full rounded-full border border-line py-3">Past check-ins</button>
+  </div>;
+
   const activeGoal = status.data?.activeGoal ?? null;
   const activeProgram = status.data?.activeProgram ?? null;
   const trendWeightKg = status.data?.trendWeightKg ?? null;
@@ -175,6 +186,8 @@ export default function CoachScreen() {
       </header>
 
       <main className="px-4 pt-4 space-y-3 max-w-md mx-auto">
+        <TrackingModeCard />
+        {!status.data?.rebuildingExpenditure && <>
         <button
           onClick={() => setShowCheckInDaySheet(true)}
           aria-label="Change check-in day"
@@ -216,7 +229,8 @@ export default function CoachScreen() {
             disabled button sitting around explaining itself for the six
             days it can't be used. The ring above already shows progress
             toward the next one. */}
-        {(nextCheckinDueDate === null || isCheckinDue) && (
+        </>}
+        {!status.data?.rebuildingExpenditure && (nextCheckinDueDate === null || isCheckinDue) && (
           <>
             <div className="tile-enter border border-line bg-surface rounded-2xl p-4 space-y-3" style={staggerStyle(block++, 60, 5)}>
               <p className="text-sm text-muted">
@@ -301,7 +315,7 @@ export default function CoachScreen() {
           <div className="tile-enter border border-line bg-surface rounded-2xl p-4 space-y-3" style={staggerStyle(block++, 60, 5)}>
             <div>
               <p className="text-sm font-semibold">{activeProgram.style === "coached" ? "Coached Program" : "Manual Program"}</p>
-              <p className="text-xs text-muted mt-0.5">{formatDate(activeProgram.startedAt)} – Now</p>
+              <p className="text-xs text-muted mt-0.5">{formatDate(activeProgram.startedDate)} – Now</p>
             </div>
             <WeeklyProgramGrid
               days={activeProgram.days.map((d) => ({ dayOfWeek: d.dayOfWeek, calories: d.targetCalories, proteinG: d.targetProteinG, carbsG: d.targetCarbsG, fatG: d.targetFatG }))}
@@ -372,7 +386,7 @@ export default function CoachScreen() {
               <p className="text-sm font-semibold">
                 {activeGoal.goalType === "cut" ? "Weight Loss Goal" : activeGoal.goalType === "bulk" ? "Weight Gain Goal" : "Maintenance Goal"}
               </p>
-              <p className="text-xs text-muted mt-0.5">{formatDate(activeGoal.startedAt)} – Now</p>
+              <p className="text-xs text-muted mt-0.5">{formatDate(activeGoal.startedDate)} – Now</p>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
               <div>
@@ -415,7 +429,7 @@ export default function CoachScreen() {
                 <div key={g.id} className="flex items-center justify-between px-4 py-3 border-b border-line/60 last:border-b-0">
                   <div>
                     <p className="text-xs text-muted">
-                      {formatDate(g.startedAt)} – {g.endedAt ? formatDate(g.endedAt) : "Now"}
+                      {formatDate(g.startedDate)} – {g.endedDate ? formatDate(g.endedDate) : "Now"}
                     </p>
                     <p className="tabular text-sm mt-0.5">{g.goalWeightKg != null ? `${kgToUnit(g.goalWeightKg, unit).toFixed(1)} ${unit}` : "Maintain"}</p>
                   </div>
@@ -423,7 +437,7 @@ export default function CoachScreen() {
                     <span className="text-xs text-muted">{g.goalType === "cut" ? "Loss" : g.goalType === "bulk" ? "Gain" : "Maintain"}</span>
                     <button
                       onClick={() => setPendingDeleteGoalId(g.id)}
-                      aria-label={`Delete ${formatDate(g.startedAt)} goal`}
+                      aria-label={`Delete ${formatDate(g.startedDate)} goal`}
                       className="text-muted text-base leading-none px-1"
                     >
                       ×

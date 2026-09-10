@@ -5,7 +5,7 @@ import { z } from "zod";
 import { and, eq, ne, inArray, getTableColumns, getTableName } from "drizzle-orm";
 import { db, sqlite } from "../db/index.js";
 import {
-  logs, favorites, cookware, foodSearchStats, programDays, programs, checkins, goals, weights, photos, profiles, users,
+  trackingBreaks, logs, favorites, cookware, foodSearchStats, programDays, programs, checkins, goals, weights, photos, profiles, users,
   nutritionDayStatuses, dailyAdjustments, measurements, userSettings, recipes, recipeIngredients, foods,
   stepRecords, stepDailyTotals, stepSyncState,
 } from "../db/schema.js";
@@ -29,6 +29,7 @@ const accountImportSchema = z.object({
   programs: z.array(exportRowSchema),
   programDays: z.array(exportRowSchema),
   checkins: z.array(exportRowSchema),
+  trackingBreaks: z.array(exportRowSchema).optional().default([]),
   nutritionDayStatuses: z.array(exportRowSchema),
   dailyAdjustments: z.array(exportRowSchema),
   measurements: z.array(exportRowSchema),
@@ -70,14 +71,14 @@ function restoreAccountExport(userId: string, input: z.infer<typeof accountImpor
   const programsImport = remapIds(input.programs);
   const recipesImport = remapIds(input.recipes);
 
-  const remapSimple = (rows: ExportRow[]) => remapIds(rows).rows.map((row) => ({ ...row, userId }));
+  const remapSimple = (rows: ExportRow[]): ExportRow[] => remapIds(rows).rows.map((row) => ({ ...row, userId }));
   const restore = sqlite.transaction(() => {
     const currentPrograms = sqlite.prepare("SELECT id FROM programs WHERE user_id = ?").all(userId) as { id: string }[];
     const currentRecipes = sqlite.prepare("SELECT id FROM recipes WHERE user_id = ?").all(userId) as { id: string }[];
     for (const row of currentPrograms) sqlite.prepare("DELETE FROM program_days WHERE program_id = ?").run(row.id);
     for (const row of currentRecipes) sqlite.prepare("DELETE FROM recipe_ingredients WHERE recipe_id = ?").run(row.id);
     for (const table of [
-      "logs", "nutrition_day_statuses", "daily_adjustments", "measurements", "favorites", "cookware",
+      "tracking_breaks", "logs", "nutrition_day_statuses", "daily_adjustments", "measurements", "favorites", "cookware",
       "food_search_stats", "step_records", "step_daily_totals", "step_sync_state", "steps_webhook_tokens",
       "user_settings", "recipes", "programs", "checkins", "goals", "weights", "profiles",
     ]) {
@@ -99,6 +100,7 @@ function restoreAccountExport(userId: string, input: z.infer<typeof accountImpor
       if (!programId) throw new Error("An imported program day refers to a missing program");
       insertExportRow(programDays, { ...row, programId });
     }
+    for (const row of remapSimple(input.trackingBreaks)) insertExportRow(trackingBreaks, { ...row, goalId: goalsImport.ids.get(String(row.goalId)) ?? null, programId: programsImport.ids.get(String(row.programId)) ?? null });
     for (const row of remapSimple(input.checkins)) insertExportRow(checkins, row);
     for (const row of remapSimple(input.nutritionDayStatuses)) insertExportRow(nutritionDayStatuses, row);
     for (const row of remapSimple(input.dailyAdjustments)) insertExportRow(dailyAdjustments, row);
@@ -191,6 +193,7 @@ export function registerAccountRoutes(app: FastifyInstance, dataDir: string) {
       programs: programRows,
       programDays: dayRows,
       checkins: checkinRows,
+      trackingBreaks: db.select().from(trackingBreaks).where(eq(trackingBreaks.userId, userId)).all(),
       nutritionDayStatuses: statusRows,
       dailyAdjustments: adjustmentRows,
       measurements: measurementRows,

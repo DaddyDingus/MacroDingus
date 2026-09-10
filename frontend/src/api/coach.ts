@@ -22,6 +22,9 @@ export interface Profile {
   // onboarding gate, which reads this instead of deriving "done" from live
   // weight/goal state.
   onboardingCompletedAt: string | null;
+  trackingMode: "calories" | "weight_only";
+  trackingStartedDate: string | null;
+  trackingStartTrendKg: number | null;
 }
 
 // What a check-in did to the active program's daily targets — averaged over
@@ -86,6 +89,7 @@ export interface CoachStatus {
   latestCheckin: Checkin | null;
   trendWeightKg: number | null;
   bodyFatPercent: number | null;
+  rebuildingExpenditure: boolean;
   expenditureCoverage: {
     ready: boolean;
     nutritionDays: number;
@@ -124,7 +128,7 @@ export interface ProfileInput {
 export function useCoachStatus() {
   return useQuery({
     // v2 adds household-calendar dates to the active goal/program.
-    queryKey: ["coach", "status", "v2"],
+    queryKey: ["coach", "status", "v3"],
     queryFn: () => apiFetch<CoachStatus>("/coach/status"),
   });
 }
@@ -202,6 +206,7 @@ export function useCheckinHistory() {
 // persisted and never drives actual targets, it only feeds the Expenditure
 // chart's Flux Range band and the daily history list.
 export interface DailyExpenditurePoint {
+  validUntilDate?: string | null;
   date: string;
   tdee: number;
   fluxKcal: number;
