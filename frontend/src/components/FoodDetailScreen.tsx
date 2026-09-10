@@ -615,6 +615,13 @@ export default function FoodDetailScreen({
 
   const activeUnit = units.find((candidate) => candidate.key === unit) ?? units[0];
   const gramsPerUnit = activeUnit.grams;
+  // A recipe serving otherwise hides the amount the user actually needs to
+  // weigh. Keep built-in units and product-specific measure names unchanged,
+  // but make the recipe's stored serving self-describing, e.g.
+  // "1 serving (260g)".
+  const activeUnitLabel = food.source === "recipe" && activeUnit.key.startsWith("measure:")
+    ? `${activeUnit.label} (${fmt(activeUnit.grams, activeUnit.grams % 1 === 0 ? 0 : 1)}g)`
+    : activeUnit.label;
   // What to persist alongside this commit's quantityGrams (see logs.unitType/
   // unitMeasureName) — undefined in macro-entry mode, since "150 calories"
   // isn't a unit choice the way "2 servings" is, and undefined means the
@@ -1131,7 +1138,7 @@ export default function FoodDetailScreen({
                   </span>
                 )
               ) : (
-                <span className="text-xs">{activeUnit.label}</span>
+                <span className="text-xs">{activeUnitLabel}</span>
               )}
               <ChevronDown size={14} strokeWidth={2.5} className={`transition-transform duration-200 ${keypadOpen ? "rotate-180" : ""}`} />
             </span>
