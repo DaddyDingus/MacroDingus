@@ -346,7 +346,10 @@ export function useRubberBandScroll() {
     }
 
     function onTouchStart(e: TouchEvent) {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        onTouchCancel();
+        return;
+      }
       // A sheet/modal owns scrolling right now — this touch belongs to
       // whatever's on top, not the page underneath it. Every full-screen
       // sheet/editor now uses the shared body-scroll lock, whose fixed body
@@ -394,7 +397,11 @@ export function useRubberBandScroll() {
     }
 
     function onTouchMove(e: TouchEvent) {
-      if (!drag || e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        onTouchCancel();
+        return;
+      }
+      if (!drag) return;
       const currentY = e.touches[0].clientY;
       const currentX = e.touches[0].clientX;
       if (drag.axisIntent === "pending") {

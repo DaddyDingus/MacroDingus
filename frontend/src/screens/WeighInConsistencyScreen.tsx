@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useWeights } from "../api/weights";
 import { useWeightUnit, kgToUnit } from "../lib/weightUnit";
 import { localDateString } from "../lib/date";
@@ -13,6 +15,10 @@ export default function WeighInConsistencyScreen() {
   const activeDates = new Set((weighIns.data ?? []).map((w) => w.date));
   const todayEntry = (weighIns.data ?? []).find((w) => w.date === today);
   const streak = computeCurrentStreak(activeDates, today);
+
+  const requiredQueries = [weighIns];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your weigh-in history…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your weigh-in history" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">

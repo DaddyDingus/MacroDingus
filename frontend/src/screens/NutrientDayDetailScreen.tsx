@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useParams, useNavigate } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { useDayLog, useLogsHistory } from "../api/logs";
@@ -48,6 +50,10 @@ export default function NutrientDayDetailScreen() {
     { label: "Past Week", stat: windows.week },
     { label: "Past Month", stat: windows.month },
   ];
+
+  const requiredQueries = [fullHistory, programs, dayLog];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your daily nutrition…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your daily nutrition" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">

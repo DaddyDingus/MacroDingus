@@ -1,5 +1,7 @@
 import { useState } from "react";
 import BottomSheet from "./BottomSheet";
+import AppLoading from "./AppLoading";
+import ScreenErrorState from "./ScreenErrorState";
 import { useDayLog } from "../api/logs";
 import { usePrograms } from "../api/programs";
 import { useSaveAdjustment } from "../api/adjustments";
@@ -46,7 +48,8 @@ export default function CarryForwardSheet({ date, onClose }: { date: string; onC
   const { unit: energyUnit } = useEnergyUnit();
   const [error, setError] = useState<string | null>(null);
 
-  const loading = dayLog.isLoading || programs.isLoading;
+  const loading = dayLog.isPending || programs.isPending;
+  const failed = (dayLog.isError && !dayLog.data) || (programs.isError && !programs.data);
   const targets = targetsForDate(programs.data ?? [], sourceDate);
   const totals = dayLog.data?.totals ?? null;
   const hasEntries = (dayLog.data?.entries.length ?? 0) > 0;
@@ -63,7 +66,7 @@ export default function CarryForwardSheet({ date, onClose }: { date: string; onC
   const nothingToCarry = amount != null && amount.kcal <= 0;
 
   function confirm() {
-    if (!amount) return;
+    if (!amount || save.isPending || failed) return;
     setError(null);
     save.mutate(
       { sourceDate, ...amount },
@@ -86,19 +89,20 @@ export default function CarryForwardSheet({ date, onClose }: { date: string; onC
             <span className="text-sm font-medium text-white">Carry Forward Shortfall</span>
           </div>
           <div className="px-4 pb-4">
-            {loading && <p className="py-8 text-sm text-muted text-center">Loading…</p>}
-            {!loading && !targets && (
+            {loading && <AppLoading label="Checking yesterday's shortfall…" compact />}
+            {!loading && failed && <ScreenErrorState title="Couldn't check yesterday's shortfall" onRetry={() => { void dayLog.refetch(); void programs.refetch(); }} retrying={dayLog.isFetching || programs.isFetching} />}
+            {!loading && !failed && !targets && (
               <p className="py-8 text-sm text-muted text-center">No target was set for {formatDayLabel(sourceDate)}.</p>
             )}
-            {!loading && targets && !hasEntries && (
+            {!loading && !failed && targets && !hasEntries && (
               <p className="py-8 text-sm text-muted text-center">Nothing was logged on {formatDayLabel(sourceDate)}.</p>
             )}
-            {!loading && targets && hasEntries && nothingToCarry && (
+            {!loading && !failed && targets && hasEntries && nothingToCarry && (
               <p className="py-8 text-sm text-muted text-center">
                 You hit your targets on {formatDayLabel(sourceDate)} — nothing to carry forward.
               </p>
             )}
-            {!loading && targets && hasEntries && amount && !nothingToCarry && (
+            {!loading && !failed && targets && hasEntries && amount && !nothingToCarry && (
               <>
                 <p className="text-sm text-muted pb-3">
                   On {formatDayLabel(sourceDate)} you came in under target by the amount below. Add it to{" "}
@@ -114,7 +118,7 @@ export default function CarryForwardSheet({ date, onClose }: { date: string; onC
                 <button
                   onClick={confirm}
                   disabled={save.isPending}
-                  className="w-full mt-4 rounded-2xl bg-accent text-white text-sm font-medium py-3 active:opacity-80 disabled:opacity-50"
+                  className="w-full mt-4 rounded-2xl bg-accent text-black text-sm font-medium py-3 active:opacity-80 disabled:opacity-50"
                 >
                   {save.isPending ? "Adding…" : "Add to This Day"}
                 </button>

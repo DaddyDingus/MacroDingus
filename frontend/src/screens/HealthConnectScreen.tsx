@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Clipboard, Download, Footprints, KeyRound, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { useCreateStepsToken, useRevokeStepsToken, useStepsStatus } from "../api/steps";
 
@@ -12,18 +14,33 @@ export default function HealthConnectScreen() {
   const revoke = useRevokeStepsToken();
   const [name, setName] = useState("My phone");
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const [revealedTokenId, setRevealedTokenId] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState("");
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
   const [copied, setCopied] = useState<string | null>(null);
   const webhookUrl = useMemo(() => `${window.location.origin}/api/steps/webhook`, []);
   const headerValue = revealedToken ? `Bearer ${revealedToken}` : null;
 
   async function copy(label: string, value: string) {
-    await navigator.clipboard.writeText(value);
-    setCopied(label);
-    window.setTimeout(() => setCopied((current) => current === label ? null : current), 2_000);
+    setCopyError("");
+    try {
+      await navigator.clipboard.writeText(value);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      setCopied(label);
+      copyTimer.current = setTimeout(() => setCopied(null), 2_000);
+    } catch {
+      setCopyError("Couldn't copy automatically. Press and hold the value to copy it.");
+    }
   }
 
   function createToken() {
-    create.mutate(name, { onSuccess: (result) => setRevealedToken(result.token) });
+    create.mutate(name.trim(), { onSuccess: (result) => {
+                  setRevealedToken(result.token);
+                  setRevealedTokenId(result.id);
+                  setCopied(null);
+                  setCopyError("");
+                } });
   }
 
   function downloadBridge() {
@@ -64,12 +81,12 @@ export default function HealthConnectScreen() {
             <RefreshCw size={15} className="text-muted" />
             <p className="text-sm font-medium">Connection status</p>
           </div>
-          <div className="px-4 py-3 grid grid-cols-2 gap-3 text-xs">
+          {status.isLoading ? <AppLoading label="Loading connection status…" /> : !status.data ? <ScreenErrorState title="Couldn't load connection status" retrying={status.isFetching} onRetry={() => void status.refetch()} /> : <div className="px-4 py-3 grid grid-cols-2 gap-3 text-xs">
             <div><p className="text-muted">Last successful sync</p><p className="mt-1">{formatSync(status.data?.sync?.lastSuccessfulSyncAt)}</p></div>
             <div><p className="text-muted">App version</p><p className="mt-1">{status.data?.sync?.lastAppVersion ?? `Expected ${status.data?.supportedAppVersion ?? "1.9.14"}`}</p></div>
             <div><p className="text-muted">Active tokens</p><p className="mt-1">{activeTokens.length}</p></div>
             <div><p className="text-muted">Payload contract</p><p className="mt-1 break-all">{status.data?.contract ?? "health-connect-webhook/v1.9.14"}</p></div>
-          </div>
+          </div>}
         </section>
 
         <section className="border border-line bg-surface rounded-2xl overflow-hidden">
@@ -110,7 +127,9 @@ export default function HealthConnectScreen() {
                 <p className="text-sm truncate">{token.name}</p>
                 <p className="text-xs text-muted mt-0.5">{token.tokenPrefix} · last used {formatSync(token.lastUsedAt)}</p>
               </div>
-              <button type="button" aria-label={`Revoke ${token.name}`} onClick={() => revoke.mutate(token.id)} className="p-2 text-protein">
+              <button type="button" aria-label={`Revoke ${token.name}`} disabled={revoke.isPending} onClick={() => revoke.mutate(token.id, { onSuccess: () => {
+                  if (token.id === revealedTokenId) { setRevealedToken(null); setRevealedTokenId(null); }
+                } })} className="p-2 text-protein">
                 <Trash2 size={16} />
               </button>
             </div>
@@ -136,6 +155,8 @@ export default function HealthConnectScreen() {
           ))}
         </section>
 
+        {(create.error || revoke.error) && <p role="alert" className="text-xs text-protein">{(create.error ?? revoke.error)?.message}</p>}
+        {copyError && <p role="alert" className="text-xs text-protein">{copyError}</p>}
         <section className="border border-line bg-surface rounded-2xl p-4">
           <p className="text-sm font-medium">Phone setup</p>
           <ol className="mt-2 space-y-2 text-xs text-muted leading-relaxed list-decimal pl-4">

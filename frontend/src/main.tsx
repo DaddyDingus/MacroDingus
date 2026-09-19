@@ -87,7 +87,10 @@ createRoot(document.getElementById("root")!).render(
           // actively harmful. In particular, logout stores false and an OIDC
           // callback then reloads into that stale value despite having just
           // received a valid session cookie.
-          shouldDehydrateQuery: (query) => query.queryKey[0] !== "auth",
+          // Search is transient discovery, not diary data. Persisted empty
+          // matches or old online products must not survive app restarts.
+          shouldDehydrateQuery: (query) => query.queryKey[0] !== "auth"
+            && !(query.queryKey[0] === "foods" && query.queryKey[1] === "search"),
         },
       }}
     >

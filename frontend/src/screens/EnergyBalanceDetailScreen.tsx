@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useMemo, useState } from "react";
 import { Flame, Target } from "lucide-react";
 import { useLogsHistory } from "../api/logs";
@@ -106,6 +108,10 @@ export default function EnergyBalanceDetailScreen() {
   const currentMonth = today.slice(0, 7);
 
   let block = 0;
+
+  const requiredQueries = [fullHistory, checkinHistory, programs];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your energy balance…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your energy balance" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">

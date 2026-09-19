@@ -8,6 +8,7 @@ export default function ConfirmDeleteSheet({
   onConfirm,
   onClose,
   isPending,
+  error,
 }: {
   title: string;
   message: string;
@@ -15,6 +16,7 @@ export default function ConfirmDeleteSheet({
   onConfirm: () => void;
   onClose: () => void;
   isPending?: boolean;
+  error?: string | null;
 }) {
   return (
     <BottomSheet
@@ -34,6 +36,7 @@ export default function ConfirmDeleteSheet({
             </div>
           </div>
           <div className="px-4 pb-6 space-y-2 shrink-0">
+            {error && <p role="alert" className="pb-2 text-sm text-protein">{error}</p>}
             <button
               onClick={onConfirm}
               disabled={isPending}

@@ -6,6 +6,7 @@ import { useEnergyUnit, energyUnitLabel, formatEnergy, kcalToUnit, type EnergyUn
 import { useWeightUnit, formatRate } from "../lib/weightUnit";
 import { useBackDismiss } from "../lib/useBackDismiss";
 import { useHideBottomNav, useHideShortcutsBar } from "../lib/navVisibility";
+import { lockBodyScroll, unlockBodyScroll } from "../lib/bodyScrollLock";
 import { staggerStyle } from "../lib/stagger";
 import OrbitLoadingAnimation from "./OrbitLoadingAnimation";
 import WeeklyProgramGrid from "./WeeklyProgramGrid";
@@ -72,11 +73,16 @@ export default function CheckInFlow({ onClose }: { onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>("working");
   const [result, setResult] = useState<CheckInPreview | null>(null);
   const [minWorkingElapsed, setMinWorkingElapsed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const reduced = useRef(prefersReducedMotion()).current;
 
   useBackDismiss(true, onClose);
   useHideBottomNav(true);
   useHideShortcutsBar(true);
+  useEffect(() => {
+    lockBodyScroll();
+    return unlockBodyScroll;
+  }, []);
 
   // Fired once per mount. The ref guard is what keeps StrictMode's development
   // double-effect from requesting two previews. The minimum-duration timer has
@@ -93,7 +99,7 @@ export default function CheckInFlow({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const id = setTimeout(() => setMinWorkingElapsed(true), reduced ? MIN_WORKING_MS_REDUCED : MIN_WORKING_MS);
     return () => clearTimeout(id);
-  }, [reduced]);
+  }, [reduced, attempt]);
 
   // Both gates cleared: land the number, then bring in the detail.
   useEffect(() => {
@@ -176,7 +182,7 @@ export default function CheckInFlow({ onClose }: { onClose: () => void }) {
               // mutation's own status flips to pending, which is what swaps this
               // state back out for the illustration.
               setMinWorkingElapsed(false);
-              setTimeout(() => setMinWorkingElapsed(true), reduced ? MIN_WORKING_MS_REDUCED : MIN_WORKING_MS);
+              setAttempt((current) => current + 1);
               preview.mutate(undefined, { onSuccess: setResult });
             }}
           />

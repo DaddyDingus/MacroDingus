@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useState } from "react";
 import { Ban, ExternalLink, ShieldCheck, Trash2, UserCheck, Undo2 } from "lucide-react";
 import { useAdminUsers, useSetAccountAccess, type AdminUser } from "../api/admin";
@@ -89,9 +91,9 @@ export default function AdminUsersScreen() {
               </div>
             </section>
 
-            {accounts.isLoading && <p className="text-xs text-muted text-center py-4">Loading accounts…</p>}
+            {accounts.isLoading && <AppLoading label="Loading accounts…" />}
             {accounts.isError && (
-              <p className="text-xs text-red-400 text-center py-4">Couldn't load accounts — try again.</p>
+              <ScreenErrorState title="Couldn't load accounts" retrying={accounts.isFetching} onRetry={() => void accounts.refetch()} />
             )}
 
             {accounts.data?.users.map((user) => {

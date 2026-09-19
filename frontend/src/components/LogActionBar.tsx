@@ -14,12 +14,13 @@ export type LogSelection = LogEntry[];
 type RootView = "root" | "copy" | "move";
 type PendingSheet = "copy" | "move" | "modifyTimestamp" | null;
 
-function Chip({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
+function Chip({ icon: Icon, label, onClick, disabled = false }: { icon: LucideIcon; label: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 flex items-center gap-1.5 rounded-full bg-dashboardCard border border-white/10 px-3.5 py-2 text-xs text-white active:bg-white/10 whitespace-nowrap"
+      disabled={disabled}
+      className="shrink-0 flex items-center gap-1.5 rounded-full bg-dashboardCard border border-white/10 px-3.5 py-2 text-xs text-white active:bg-white/10 whitespace-nowrap disabled:opacity-40"
     >
       <Icon size={14} strokeWidth={2} />
       {label}
@@ -71,6 +72,9 @@ export default function LogActionBar({
   const copyEntries = useCopyLogEntries();
   const moveEntries = useMoveLogEntries();
   const deleteEntries = useDeleteLogEntries();
+  const pending = copyEntries.isPending || moveEntries.isPending || deleteEntries.isPending;
+  const [operationError, setOperationError] = useState<string | null>(null);
+  const busyRef = useRef(false);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [showLeftFade, setShowLeftFade] = useState(false);
@@ -103,22 +107,41 @@ export default function LogActionBar({
   const anchorTime = loggedAtTimeString(entries[0].loggedAt);
 
   function executeCopy(date: string, time: string) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setOperationError(null);
     copyEntries.mutate({
       date,
       loggedAt: buildLoggedAt(date, time),
-      items: entries.map((e) => ({ foodId: e.food.id, quantityGrams: e.quantityGrams })),
-    });
-    onClose();
+      items: entries.map((e) => ({
+        foodId: e.food.id,
+        quantityGrams: e.quantityGrams,
+        unitType: e.unitType ?? undefined,
+        unitMeasureName: e.unitMeasureName ?? undefined,
+      })),
+    }, operationCallbacks());
   }
 
   function executeMove(date: string, time: string) {
-    moveEntries.mutate({ ids: entries.map((e) => e.id), date, loggedAt: buildLoggedAt(date, time) });
-    onClose();
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setOperationError(null);
+    moveEntries.mutate({ ids: entries.map((e) => e.id), date, loggedAt: buildLoggedAt(date, time) }, operationCallbacks());
   }
 
   function executeModifyTimestamp(time: string) {
-    moveEntries.mutate({ ids: entries.map((e) => e.id), loggedAt: buildLoggedAt(sourceDate, time) });
-    onClose();
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setOperationError(null);
+    moveEntries.mutate({ ids: entries.map((e) => e.id), loggedAt: buildLoggedAt(sourceDate, time) }, operationCallbacks());
+  }
+
+  function operationCallbacks() {
+    return {
+      onSuccess: () => { setPendingSheet(null); onClose(); },
+      onError: (error: Error) => setOperationError(error.message),
+      onSettled: () => { busyRef.current = false; },
+    };
   }
 
   function apply(date: string, time: string) {
@@ -141,6 +164,7 @@ export default function LogActionBar({
   }
 
   function executeDelete() {
+    if (pending) return;
     deleteEntries.mutate(
       entries.map((e) => e.id),
       { onSuccess: () => { setConfirmingDelete(false); onClose(); } }
@@ -155,12 +179,15 @@ export default function LogActionBar({
         }`}
         style={{ bottom: navHeight }}
       >
+        {!pendingSheet && operationError && <p role="alert" className="border-t border-dashboardDivider bg-dashboardBg px-4 py-2 text-sm text-red-400">{operationError}</p>}
+        {!pendingSheet && pending && <p role="status" className="bg-dashboardBg px-4 pt-2 text-xs text-muted">Saving changes…</p>}
         <div className="bg-dashboardBg border-t border-dashboardDivider flex items-center gap-1 px-3 py-2">
           {view !== "root" ? (
             <button
               type="button"
               onClick={() => setView("root")}
               aria-label="Back"
+              disabled={pending}
               className="shrink-0 text-white/75 active:text-white p-1.5 -ml-1 flex items-center"
             >
               <ChevronLeft size={18} strokeWidth={2.2} />
@@ -170,6 +197,7 @@ export default function LogActionBar({
               type="button"
               onClick={onClose}
               aria-label="Cancel selection"
+              disabled={pending}
               className="shrink-0 text-white/60 active:text-white p-1.5 -ml-1 flex items-center"
             >
               <X size={18} strokeWidth={2.2} />
@@ -207,6 +235,7 @@ export default function LogActionBar({
                 <>
                   {!isGroup && (
                     <Chip
+                      disabled={pending}
                       icon={Pencil}
                       label="Edit"
                       onClick={() => {
@@ -215,21 +244,21 @@ export default function LogActionBar({
                       }}
                     />
                   )}
-                  <Chip icon={Copy} label="Copy" onClick={() => setView("copy")} />
-                  <Chip icon={Move} label="Move" onClick={() => setView("move")} />
-                  <Chip icon={Clock} label="Modify timestamp" onClick={() => setPendingSheet("modifyTimestamp")} />
+                  <Chip disabled={pending} icon={Copy} label="Copy" onClick={() => setView("copy")} />
+                  <Chip disabled={pending} icon={Move} label="Move" onClick={() => setView("move")} />
+                  <Chip disabled={pending} icon={Clock} label="Modify timestamp" onClick={() => setPendingSheet("modifyTimestamp")} />
                   {isGroup && (
-                    <Chip icon={ChefHat} label="Create recipe" onClick={() => setRecipeSheetOpen(true)} />
+                    <Chip disabled={pending} icon={ChefHat} label="Create recipe" onClick={() => setRecipeSheetOpen(true)} />
                   )}
-                  <Chip icon={Trash2} label="Delete" onClick={() => setConfirmingDelete(true)} />
+                  <Chip disabled={pending} icon={Trash2} label="Delete" onClick={() => setConfirmingDelete(true)} />
                 </>
               )}
               {(view === "copy" || view === "move") && (
                 <>
-                  <Chip icon={Clock} label="To now" onClick={toNow} />
-                  <Chip icon={Clock} label="To today" onClick={toToday} />
-                  <Chip icon={Clock} label="To tomorrow" onClick={toTomorrow} />
-                  <Chip icon={Clock} label="To date & time" onClick={toDateAndTime} />
+                  <Chip disabled={pending} icon={Clock} label="To now" onClick={toNow} />
+                  <Chip disabled={pending} icon={Clock} label="To today" onClick={toToday} />
+                  <Chip disabled={pending} icon={Clock} label="To tomorrow" onClick={toTomorrow} />
+                  <Chip disabled={pending} icon={Clock} label="To date & time" onClick={toDateAndTime} />
                 </>
               )}
             </div>
@@ -252,9 +281,10 @@ export default function LogActionBar({
           initialTime={anchorTime}
           onConfirm={(_date, time) => {
             executeModifyTimestamp(time);
-            setPendingSheet(null);
           }}
           onClose={() => setPendingSheet(null)}
+          isPending={pending}
+          error={operationError}
         />
       )}
 
@@ -268,9 +298,10 @@ export default function LogActionBar({
           onConfirm={(date, time) => {
             if (pendingSheet === "copy") executeCopy(date, time);
             else executeMove(date, time);
-            setPendingSheet(null);
           }}
           onClose={() => setPendingSheet(null)}
+          isPending={pending}
+          error={operationError}
         />
       )}
 
@@ -297,6 +328,7 @@ export default function LogActionBar({
           onConfirm={executeDelete}
           onClose={() => setConfirmingDelete(false)}
           isPending={deleteEntries.isPending}
+          error={deleteEntries.error?.message}
         />
       )}
     </>,

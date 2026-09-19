@@ -1,5 +1,7 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   FlaskConical,
   Bot,
@@ -46,17 +48,16 @@ export default function ProgramWizardScreen() {
   const status = useCoachStatus();
 
   if (status.isLoading) {
-    return (
-      <div className="min-h-dvh flex items-center justify-center">
-        <p className="text-sm text-muted">Loading…</p>
-      </div>
-    );
+    return <AppLoading fullScreen label="Loading your plan…" />;
+  }
+
+  if (!status.data) {
+    return <ScreenErrorState fullScreen title="Couldn't load your plan" retrying={status.isFetching} onRetry={() => void status.refetch()} onBack={() => navigate("/strategy")} />;
   }
 
   const goalId = params.get("goalId") ?? status.data?.activeGoal?.id ?? null;
   if (!goalId) {
-    navigate("/strategy", { replace: true });
-    return null;
+    return <Navigate to="/strategy" replace />;
   }
 
   return <ProgramWizardBody goalId={goalId} />;

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { useReducedMotion } from "../lib/useReducedMotion";
 
 // Drag the grabber past this distance, or flick it past this velocity, to
 // snap to the other state — same thresholds/approach as BottomSheet.tsx's
@@ -36,6 +37,7 @@ export interface SnapDragHandlers {
   onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  onLostPointerCapture: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
 export default function DraggableSnapSheet({
@@ -66,6 +68,7 @@ export default function DraggableSnapSheet({
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     const id = requestAnimationFrame(() => setMounted(true));
@@ -76,7 +79,7 @@ export default function DraggableSnapSheet({
   // button sharing one of the extra drag surfaces, so endDrag can tell "real
   // drag that ended" apart from "tap that never became one" and leave the
   // latter alone entirely.
-  const dragStart = useRef<{ y: number; time: number; captured: boolean } | null>(null);
+  const dragStart = useRef<{ pointerId: number; y: number; time: number; captured: boolean } | null>(null);
 
   // The panel's real CSS height tracks the current snap point directly
   // (collapsedPeek when collapsed, not panelHeight-translated-out-of-view) —
@@ -120,11 +123,12 @@ export default function DraggableSnapSheet({
   // threshold-based recognition rather than the grabber capturing instantly
   // while the extra surfaces wait for a threshold.
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    dragStart.current = { y: e.clientY, time: Date.now(), captured: false };
+    if (!e.isPrimary || e.button !== 0) return;
+    dragStart.current = { pointerId: e.pointerId, y: e.clientY, time: Date.now(), captured: false };
   }
 
   function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!dragStart.current) return;
+    if (!dragStart.current || dragStart.current.pointerId !== e.pointerId) return;
     const distance = e.clientY - dragStart.current.y;
     if (!dragStart.current.captured && Math.abs(distance) > DRAG_COMMIT_THRESHOLD_PX) {
       // Committing now, mid-gesture, is what lets a plain tap on a button
@@ -139,7 +143,7 @@ export default function DraggableSnapSheet({
   }
 
   function endDrag(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!dragStart.current) return;
+    if (!dragStart.current || dragStart.current.pointerId !== e.pointerId) return;
     const { y, time, captured } = dragStart.current;
     const distance = e.clientY - y;
     const elapsed = Date.now() - time;
@@ -159,11 +163,19 @@ export default function DraggableSnapSheet({
     }
   }
 
+  function cancelDrag(e: ReactPointerEvent<HTMLDivElement>) {
+    if (dragStart.current?.pointerId !== e.pointerId) return;
+    dragStart.current = null;
+    setDragging(false);
+    setDragY(0);
+  }
+
   const dragHandlers: SnapDragHandlers = {
     onPointerDown: handlePointerDown,
     onPointerMove: handlePointerMove,
     onPointerUp: endDrag,
-    onPointerCancel: endDrag,
+    onPointerCancel: cancelDrag,
+    onLostPointerCapture: cancelDrag,
   };
 
   // Entrance: start below the fold (translateY = restHeight so the panel is
@@ -183,7 +195,7 @@ export default function DraggableSnapSheet({
           : entranceTranslate
             ? `translateY(${entranceTranslate}px)`
             : undefined,
-        transition: !mounted || dragging
+        transition: !mounted || dragging || reducedMotion
           ? "none"
           : expandedJustToggled
             ? "height 300ms cubic-bezier(0.2, 0, 0, 1), transform 300ms cubic-bezier(0.2, 0, 0, 1)"

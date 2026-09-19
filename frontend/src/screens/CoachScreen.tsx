@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import LogWeightButton from "../components/LogWeightButton";
 import TrackingModeCard from "../components/TrackingModeCard";
 import { useState } from "react";
@@ -126,12 +128,13 @@ export default function CoachScreen() {
   const eventPlans = useEventPlans();
   const { unit: energyUnit } = useEnergyUnit();
 
-  if (status.isLoading) return null;
+  if (status.isLoading) return <AppLoading fullScreen label="Loading your strategy…" />;
+  if (!status.data) return <ScreenErrorState fullScreen title="Couldn't load your strategy" retrying={status.isFetching} onRetry={() => void status.refetch()} />;
 
   const profile = status.data?.profile ?? null;
 
   if (!profile) {
-    return <BasicProfileSetup saving={saveProfile.isPending} onSave={(input) => saveProfile.mutate(input)} />;
+    return <BasicProfileSetup error={saveProfile.error?.message} saving={saveProfile.isPending} onSave={(input) => saveProfile.mutate(input)} />;
   }
 
   if (profile.trackingMode === "weight_only") return <div className="min-h-dvh pb-28 px-4 pt-5 max-w-md mx-auto space-y-4">
@@ -480,6 +483,7 @@ export default function CoachScreen() {
           onConfirm={() => deleteGoal.mutate(pendingDeleteGoalId, { onSuccess: () => setPendingDeleteGoalId(null) })}
           onClose={() => setPendingDeleteGoalId(null)}
           isPending={deleteGoal.isPending}
+          error={deleteGoal.error?.message}
         />
       )}
     </div>
@@ -490,7 +494,7 @@ export default function CoachScreen() {
 // during its own onboarding, not on the Strategy tab — but this app's
 // coaching engine still needs it for the formula fallback, so a minimal
 // form lives here rather than leaving new users with no way to provide it.
-function BasicProfileSetup({ saving, onSave }: { saving: boolean; onSave: (input: { sex: "male" | "female"; birthYear: number; heightCm: number; activityLevel: ActivityLevel; checkInDayOfWeek: number | null; weeklyExerciseHours: number | null }) => void }) {
+function BasicProfileSetup({ saving, onSave, error }: { error?: string; saving: boolean; onSave: (input: { sex: "male" | "female"; birthYear: number; heightCm: number; activityLevel: ActivityLevel; checkInDayOfWeek: number | null; weeklyExerciseHours: number | null }) => void }) {
   return (
     <div data-rubber-band-surface className="min-h-dvh pb-24">
       <header className="px-4 pt-5 pb-3">
@@ -498,6 +502,7 @@ function BasicProfileSetup({ saving, onSave }: { saving: boolean; onSave: (input
         <p className="text-sm text-muted mt-2">A few basics first — this feeds your expenditure estimate until you've logged enough data for it to work from your real numbers.</p>
       </header>
       <main className="px-4 max-w-md mx-auto">
+        {error && <p role="alert" className="mb-4 text-xs text-protein">{error}</p>}
         <BasicProfileForm saving={saving} onSave={onSave} />
       </main>
     </div>

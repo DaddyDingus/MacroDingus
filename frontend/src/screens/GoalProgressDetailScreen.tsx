@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { TrendingUp, Activity } from "lucide-react";
@@ -44,6 +46,10 @@ export default function GoalProgressDetailScreen() {
 
   const activeGoal = status.data?.activeGoal ?? null;
   const trendWeightKg = status.data?.trendWeightKg ?? null;
+
+  const requiredQueries = [status, weighIns, trend];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your goal progress…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your goal progress" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">

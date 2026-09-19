@@ -53,6 +53,7 @@ export function useDragReorder(onReorder: (key: string, toIndex: number) => void
     // when the row that moves isn't that element.
     rowEl?: HTMLElement | null,
   ) {
+    if (!e.isPrimary || e.button !== 0) return;
     e.preventDefault();
     const row = rowEl ?? (e.currentTarget.closest("[data-reorder-row]") as HTMLElement | null);
     const rowHeight = row?.getBoundingClientRect().height || 52;
@@ -79,22 +80,25 @@ export function useDragReorder(onReorder: (key: string, toIndex: number) => void
       }
       setDrag({ key: s.key, offset: deltaY - (newIndex - s.startIndex) * s.rowHeight });
     };
-    const onEnd = (ev: PointerEvent) => {
-      const s = session.current;
-      if (!s || ev.pointerId !== s.pointerId) return;
+    const cancel = () => {
       session.current = null;
       detach.current?.();
       setDrag(null);
+    };
+    const onEnd = (ev: PointerEvent) => {
+      if (ev.pointerId === session.current?.pointerId) cancel();
     };
 
     detach.current?.();
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onEnd);
     window.addEventListener("pointercancel", onEnd);
+    window.addEventListener("blur", cancel);
     detach.current = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onEnd);
+      window.removeEventListener("blur", cancel);
       detach.current = null;
     };
   }

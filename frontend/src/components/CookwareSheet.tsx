@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Check, CookingPot, Pencil, Plus, Trash2, X } from "lucide-react";
 import BottomSheet from "./BottomSheet";
+import AppLoading from "./AppLoading";
+import ScreenErrorState from "./ScreenErrorState";
 import { ApiError } from "../api/client";
 import DecimalInput from "./DecimalInput";
 import {
@@ -29,10 +31,10 @@ export default function CookwareSheet({
   const [weight, setWeight] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const isPicker = !!onSelect;
-  const pending = create.isPending || update.isPending;
+  const pending = create.isPending || update.isPending || remove.isPending;
   const weightGrams = Number(weight);
   const canSave = name.trim().length > 0 && weightGrams > 0 && weightGrams <= 100_000 && !pending;
-  const mutationError = create.error ?? update.error;
+  const mutationError = create.error ?? update.error ?? remove.error;
 
   function clearForm() {
     setEditingId(null);
@@ -103,7 +105,8 @@ export default function CookwareSheet({
               </button>
             )}
 
-            {cookware.isPending && <p className="px-4 py-4 text-sm text-muted">Loading…</p>}
+            {cookware.isPending && <AppLoading label="Loading pots & dishes…" compact />}
+            {cookware.isError && !cookware.data && <ScreenErrorState title="Couldn't load pots & dishes" onRetry={() => { void cookware.refetch(); }} retrying={cookware.isFetching} />}
             {!cookware.isPending && cookware.data?.length === 0 && (
               <p className="px-4 py-4 text-sm text-muted border-b border-line/60">
                 No saved pots or dishes yet.
@@ -143,7 +146,9 @@ export default function CookwareSheet({
                 {confirmDeleteId === item.id ? (
                   <button
                     type="button"
+                    disabled={pending}
                     onClick={() => {
+                      if (pending) return;
                       remove.mutate(item.id, {
                         onSuccess: () => {
                           if (selectedId === item.id) onSelect?.(null);
@@ -154,7 +159,7 @@ export default function CookwareSheet({
                     }}
                     className="h-11 px-3 text-xs font-medium text-protein shrink-0"
                   >
-                    Delete?
+                    {remove.isPending ? "Deleting…" : "Delete?"}
                   </button>
                 ) : (
                   <button
@@ -202,8 +207,8 @@ export default function CookwareSheet({
                 </div>
               </label>
               {mutationError && (
-                <p className="text-xs text-protein text-center">
-                  {mutationError instanceof ApiError ? mutationError.message : "Couldn't save that pot or dish."}
+                <p role="alert" className="text-xs text-protein text-center">
+                  {mutationError instanceof ApiError ? mutationError.message : "Couldn't update that pot or dish. Please try again."}
                 </p>
               )}
               <button

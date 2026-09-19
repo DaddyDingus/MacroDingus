@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import LogWeightButton from "../components/LogWeightButton";
 import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
@@ -90,17 +92,23 @@ export default function ScaleWeightDetailScreen() {
   const currentMonth = localDateString().slice(0, 7);
 
   function startEdit(id: string, weightKg: number) {
+    if (logWeight.isPending) return;
+    logWeight.reset();
     setEditingId(id);
     setEditValue(kgToUnit(weightKg, unit).toFixed(1));
   }
 
   function saveEdit(date: string) {
-    const parsed = parseFloat(editValue);
-    if (!Number.isNaN(parsed) && parsed > 0) {
-      logWeight.mutate({ date, weightKg: unitToKg(parsed, unit) });
+    if (logWeight.isPending) return;
+    const parsed = Number(editValue);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      logWeight.mutate({ date, weightKg: unitToKg(parsed, unit) }, { onSuccess: () => setEditingId(null) });
     }
-    setEditingId(null);
   }
+
+  const requiredQueries = [allWeighIns];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your weigh-in history…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your weigh-in history" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">
@@ -166,12 +174,13 @@ export default function ScaleWeightDetailScreen() {
                     );
                     const isEditing = editingId === w.id;
                     return (
-                      <div key={w.id} className="flex items-center justify-between px-4 py-2.5 border-t border-line/60 gap-2">
+                      <div key={w.id} className="flex flex-wrap items-center justify-between px-4 py-2.5 border-t border-line/60 gap-2">
                         {isEditing ? (
                           <div className="flex items-center gap-2 flex-1">
                             <DecimalInput
                               label={`Weight for ${formatDayLabel(w.date)}`}
                               value={editValue}
+                              disabled={logWeight.isPending}
                               onChange={setEditValue}
                               onDone={() => saveEdit(w.date)}
                               autoOpen
@@ -193,10 +202,10 @@ export default function ScaleWeightDetailScreen() {
                         <div className="flex items-center gap-3 shrink-0">
                           {isEditing ? (
                             <>
-                              <button onClick={() => saveEdit(w.date)} className="text-xs text-accent">
-                                Save
+                              <button onClick={() => saveEdit(w.date)} disabled={logWeight.isPending || !(Number(editValue) > 0)} className="min-h-11 text-xs text-accent disabled:opacity-40">
+                                {logWeight.isPending ? "Saving…" : "Save"}
                               </button>
-                              <button onClick={() => setEditingId(null)} className="text-xs text-muted">
+                              <button onClick={() => { setEditingId(null); logWeight.reset(); }} disabled={logWeight.isPending} className="min-h-11 text-xs text-muted disabled:opacity-40">
                                 Cancel
                               </button>
                             </>
@@ -223,6 +232,7 @@ export default function ScaleWeightDetailScreen() {
                             </>
                           )}
                         </div>
+                        {isEditing && logWeight.error && <p role="alert" className="basis-full text-xs text-protein">{logWeight.error.message}</p>}
                       </div>
                     );
                   })}
@@ -241,6 +251,7 @@ export default function ScaleWeightDetailScreen() {
           onConfirm={() => deleteWeight.mutate(pendingDeleteWeightId, { onSuccess: () => setPendingDeleteWeightId(null) })}
           onClose={() => setPendingDeleteWeightId(null)}
           isPending={deleteWeight.isPending}
+          error={deleteWeight.error?.message}
         />
       )}
     </div>

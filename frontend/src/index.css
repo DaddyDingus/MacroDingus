@@ -324,6 +324,28 @@
   animation-delay: var(--tile-delay, 0ms);
 }
 
+/* Small concentric arcs echo the existing macro-orbit illustration. Only
+   opacity and rotation animate; no layout work or artificial loading floor. */
+.app-loading {
+  animation: page-enter 220ms ease-out 160ms both;
+}
+
+.app-loading__arc {
+  transform-origin: 40px 40px;
+  animation: orbit-spin 2.8s linear infinite;
+}
+
+.app-loading__arc--middle {
+  animation-duration: 2s;
+  animation-direction: reverse;
+  animation-delay: -0.7s;
+}
+
+.app-loading__arc--inner {
+  animation-duration: 1.5s;
+  animation-delay: -0.8s;
+}
+
 /* FoodDetailScreen's custom keypad quantity display isn't a real <input> (see
    its own comment on why), so it has no native blinking caret — this fakes
    one, shown only while actively editing (not while the value is all-selected,
@@ -669,4 +691,26 @@
   .checkin-impact {
     opacity: 0;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Include shared Tailwind/inline transitions as well as named artwork.
+     Keep a negligible duration so transition-end consumers can still settle. */
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .page-enter, .step-enter, .tile-enter, .app-loading,
+  .app-loading__arc, .caret-blink {
+    animation: none !important;
+  }
+
+  .app-loading__arc--outer { transform: rotate(-60deg); }
+  .app-loading__arc--middle { transform: rotate(140deg); }
+  .app-loading__arc--inner { transform: rotate(35deg); }
 }

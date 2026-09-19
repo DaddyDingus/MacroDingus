@@ -4,6 +4,8 @@ import { formatDayLabel } from "../lib/date";
 import { useEnergyUnit, kcalToUnit, energyUnitLabel } from "../lib/energyUnit";
 import { ApiError } from "../api/client";
 import BottomSheet from "./BottomSheet";
+import AppLoading from "./AppLoading";
+import ScreenErrorState from "./ScreenErrorState";
 
 export default function CopyDaySheet({
   targetDate,
@@ -27,6 +29,7 @@ export default function CopyDaySheet({
   const maxCalories = Math.max(1, ...days.map((d) => d.calories));
 
   function pick(sourceDate: string) {
+    if (copyDay.isPending) return;
     setError(null);
     setCopyingDate(sourceDate);
     copyDay.mutate(
@@ -58,7 +61,9 @@ export default function CopyDaySheet({
       {error && <p className="px-4 pb-2 text-xs text-protein shrink-0">{error}</p>}
 
       <div className="flex-1 overflow-y-auto px-4 pb-4">
-        {days.length === 0 && <p className="px-2 py-8 text-sm text-muted text-center">Nothing logged yet.</p>}
+        {recentDays.isPending && <AppLoading label="Loading recent days…" compact />}
+        {recentDays.isError && !recentDays.data && <ScreenErrorState title="Couldn't load recent days" onRetry={() => { void recentDays.refetch(); }} retrying={recentDays.isFetching} />}
+        {recentDays.data && days.length === 0 && <p className="px-2 py-8 text-sm text-muted text-center">Nothing logged yet.</p>}
         {days.length > 0 && (
           <div className="rounded-2xl bg-dashboardCard overflow-hidden divide-y divide-dashboardDivider">
             {days.map((d) => {

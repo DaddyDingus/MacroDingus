@@ -1,5 +1,7 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { TrendingDown, Equal, TrendingUp } from "lucide-react";
 import { useCoachStatus, type CoachStatus } from "../api/coach";
 import { useCreateGoal, useEditGoal } from "../api/goals";
@@ -64,15 +66,14 @@ export default function GoalWizardScreen({ mode }: { mode: "new" | "edit" }) {
   const status = useCoachStatus();
 
   if (status.isLoading) {
-    return (
-      <div className="min-h-dvh flex items-center justify-center">
-        <p className="text-sm text-muted">Loading…</p>
-      </div>
-    );
+    return <AppLoading fullScreen label="Loading your plan…" />;
   }
+  if (!status.data) {
+    return <ScreenErrorState fullScreen title="Couldn't load your plan" retrying={status.isFetching} onRetry={() => void status.refetch()} onBack={() => navigate("/strategy")} />;
+  }
+
   if (mode === "edit" && !status.data?.activeGoal) {
-    navigate("/strategy", { replace: true });
-    return null;
+    return <Navigate to="/strategy" replace />;
   }
 
   return <GoalWizardBody mode={mode} status={status.data!} />;

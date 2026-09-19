@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import imageCompression from "browser-image-compression";
@@ -89,6 +91,7 @@ export default function PhotosScreen() {
   const [sourcePickerPose, setSourcePickerPose] = useState<PhotoPose | null>(null);
   const [compressingPose, setCompressingPose] = useState<PhotoPose | null>(null);
   const [aligning, setAligning] = useState<{ pose: PhotoPose; file: File } | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [zoneError, setZoneError] = useState("");
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -104,6 +107,7 @@ export default function PhotosScreen() {
   const allMeasurements = measurementsQuery.data ?? [];
 
   function openPicker(pose: PhotoPose) {
+    if (compressingPose || aligning || upload.isPending) return;
     setSourcePickerPose(pose);
   }
 
@@ -170,7 +174,11 @@ export default function PhotosScreen() {
     const rows = BODY_PARTS.map((part) => ({ part, value: measurementDrafts[part].trim() }))
       .filter((r) => r.value !== "")
       .map((r) => ({ part: r.part, valueCm: unitToCm(Number(r.value), lengthUnit) }));
-    if (rows.length === 0) return;
+    if (rows.length === 0 || saveMeasurements.isPending) return;
+    if (rows.some((row) => !Number.isFinite(row.valueCm) || row.valueCm <= 0)) {
+      setSaveError("Enter a measurement greater than zero.");
+      return;
+    }
     setSaveError("");
     try {
       await saveMeasurements.mutateAsync({ date, measurements: rows });
@@ -209,7 +217,8 @@ export default function PhotosScreen() {
   }, [all, allMeasurements]);
 
   async function confirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || isDeleting) return;
+    setDeleteError("");
     setIsDeleting(true);
     try {
       if (deleteTarget.kind === "photo") {
@@ -224,10 +233,13 @@ export default function PhotosScreen() {
       setDeleteTarget(null);
     } catch (err) {
       console.error("Delete failed:", err);
+      setDeleteError("Could not finish deleting. Please try again.");
     } finally {
       setIsDeleting(false);
     }
   }
+
+  useEffect(() => { setDeleteError(""); }, [deleteTarget]);
 
   const viewing = all.find((p) => p.id === viewingId) ?? null;
   // The lightbox is state within this always-mounted screen (not a
@@ -331,6 +343,7 @@ export default function PhotosScreen() {
             <button
               type="button"
               onClick={() => setCalendarOpen(true)}
+              disabled={!!compressingPose || !!aligning || upload.isPending || saveMeasurements.isPending}
               aria-label="Change date taken"
               className="w-full flex items-center justify-between active:opacity-70"
             >
@@ -350,9 +363,14 @@ export default function PhotosScreen() {
                     <button
                       type="button"
                       onClick={() => openPicker(pose)}
+                      disabled={!!compressingPose || !!aligning || upload.isPending}
+                      aria-label={`${existing ? "Replace" : "Add"} ${PHOTO_POSE_LABEL[pose].toLowerCase()} photo`}
+                      aria-busy={isCompressing}
                       className="relative w-full aspect-[4/5] rounded-2xl overflow-hidden bg-surface-raised flex flex-col items-center justify-center gap-1.5"
                     >
-                      {existing ? (
+                      {isCompressing ? (
+                        <AppLoading compact label="Preparing…" />
+                      ) : existing ? (
                         <>
                           <img
                             src={`/api/photos/${existing.id}/file`}
@@ -363,8 +381,6 @@ export default function PhotosScreen() {
                             {PHOTO_POSE_LABEL[pose]}
                           </span>
                         </>
-                      ) : isCompressing ? (
-                        <span className="h-5 w-5 rounded-full border-2 border-muted/40 border-t-accent animate-spin" />
                       ) : (
                         <>
                           <span className="h-9 w-9 rounded-full bg-dashboardBg/60 flex items-center justify-center">
@@ -401,6 +417,8 @@ export default function PhotosScreen() {
           <button
             type="button"
             onClick={() => setMeasurementsExpanded((v) => !v)}
+            aria-expanded={measurementsExpanded}
+            aria-controls="physique-measurements"
             className="w-full flex items-center justify-between p-4 text-left"
           >
             <span className="text-[11px] tracking-widest uppercase text-muted">Measurements</span>
@@ -412,11 +430,11 @@ export default function PhotosScreen() {
           {/* Grid-rows animation (0fr -> 1fr), not a plain conditional render
               — an inner `overflow-hidden` wrapper clips the content while its
               outer row track animates, which fakes a smooth "auto height"
-              transition without needing to measure the content's real height
-              (BODY_PARTS' length isn't fixed/known ahead of time). Content
-              still fully unmounts at 0fr's effective zero height, so a
-              collapsed sheet doesn't leave inputs focusable/tab-reachable. */}
+              transition without measuring its contents. Keep the collapsed
+              pane inert so hidden keypad triggers cannot receive focus. */}
           <div
+            id="physique-measurements"
+            ref={(node) => { if (node) node.inert = !measurementsExpanded; }}
             className="grid transition-[grid-template-rows] duration-300 ease-out"
             style={{ gridTemplateRows: measurementsExpanded ? "1fr" : "0fr" }}
           >
@@ -429,6 +447,7 @@ export default function PhotosScreen() {
                       <span className="flex items-center gap-1.5">
                         <DecimalInput
                           label={`${part} measurement`}
+                          disabled={saveMeasurements.isPending}
                           placeholder="0"
                           value={measurementDrafts[part]}
                           onChange={(value) => updateMeasurementDraft(part, value)}
@@ -455,7 +474,7 @@ export default function PhotosScreen() {
 
         <section>
           <h2 className="text-base font-semibold mb-2 px-1">History</h2>
-          {historyGroups.length === 0 && (
+          {(photos.isLoading || measurementsQuery.isLoading) ? <AppLoading label="Loading your physique log…" /> : (!photos.data || !measurementsQuery.data) ? <ScreenErrorState title="Couldn't load your complete physique log" onRetry={() => { void photos.refetch(); void measurementsQuery.refetch(); }} /> : historyGroups.length === 0 && (
             <p className="text-sm text-muted text-center py-10">
               No physique logs yet — add a photo or measurement above.
             </p>
@@ -586,6 +605,7 @@ export default function PhotosScreen() {
           }
           confirmLabel={deleteTarget.kind === "photo" ? "Delete Photo" : "Delete Log"}
           isPending={isDeleting}
+          error={deleteError}
           onConfirm={confirmDelete}
           onClose={() => setDeleteTarget(null)}
         />
@@ -604,7 +624,7 @@ export default function PhotosScreen() {
                 </span>
               )}
             </span>
-            <button onClick={() => setViewingId(null)} className="text-muted text-xl leading-none px-1">
+            <button onClick={() => setViewingId(null)} aria-label="Close photo" className="h-11 w-11 shrink-0 grid place-items-center text-white/70 text-xl leading-none">
               ×
             </button>
           </div>

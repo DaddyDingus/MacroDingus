@@ -98,7 +98,6 @@ export function useAddLog(date: string) {
       }),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: ["logs", date] });
-      const previous = qc.getQueryData<DayLog>(["logs", date]);
       const tempId = `temp-${crypto.randomUUID()}`;
       const optimistic: LogEntry = {
         id: tempId,
@@ -106,14 +105,22 @@ export function useAddLog(date: string) {
         loggedAt: input.loggedAt ?? localIsoNoTz(),
         food: input.food,
         nutrition: scaleNutrition(input.food, input.quantityGrams),
+        unitType: input.unitType ?? null,
+        unitMeasureName: input.unitMeasureName ?? null,
       };
       qc.setQueryData<DayLog>(["logs", date], (old) =>
         withEntries(date, [...(old?.entries ?? []), optimistic], old?.incomplete ?? false)
       );
-      return { previous, tempId };
+      return { tempId };
     },
     onError: (_err, _input, ctx) => {
-      if (ctx?.previous) qc.setQueryData(["logs", date], ctx.previous);
+      if (!ctx) return;
+      // Remove only this request's optimistic row. Restoring a whole-day
+      // snapshot can erase another add that succeeded in the meantime, and
+      // a missing snapshot used to leave a failed first add visible forever.
+      qc.setQueryData<DayLog>(["logs", date], (old) => old
+        ? withEntries(date, old.entries.filter((entry) => entry.id !== ctx.tempId), old.incomplete)
+        : old);
     },
     onSuccess: (serverEntry, _input, ctx) => {
       qc.setQueryData<DayLog>(["logs", date], (old) => {
@@ -130,6 +137,7 @@ export function useAddLog(date: string) {
       // directly. `["logs", date]` is excluded, already handled above.
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "logs" && q.queryKey[1] !== date });
       qc.invalidateQueries({ queryKey: ["coach"] });
+      qc.invalidateQueries({ queryKey: ["foods", serverEntry.food.id, "last-quantity"] });
     },
   });
 }
@@ -148,7 +156,7 @@ export function useUpdateLogQuantity(date: string) {
       }),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: ["logs", date] });
-      const previous = qc.getQueryData<DayLog>(["logs", date]);
+      const previous = qc.getQueryData<DayLog>(["logs", date])?.entries.find((entry) => entry.id === input.id);
       qc.setQueryData<DayLog>(["logs", date], (old) => {
         if (!old) return old;
         return withEntries(
@@ -164,11 +172,21 @@ export function useUpdateLogQuantity(date: string) {
       return { previous };
     },
     onError: (_err, _input, ctx) => {
-      if (ctx?.previous) qc.setQueryData(["logs", date], ctx.previous);
+      const previous = ctx?.previous;
+      if (!previous) return;
+      qc.setQueryData<DayLog>(["logs", date], (old) => old
+        ? withEntries(date, old.entries.map((entry) => entry.id === previous.id ? previous : entry), old.incomplete)
+        : old);
     },
-    onSuccess: () => {
+    onSuccess: (serverEntry) => {
+      // Persist the server's unit metadata too: without this, reopening a
+      // freshly saved "2 servings" entry could still show its previous unit.
+      qc.setQueryData<DayLog>(["logs", date], (old) => old
+        ? withEntries(date, old.entries.map((entry) => entry.id === serverEntry.id ? serverEntry : entry), old.incomplete)
+        : old);
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "logs" && q.queryKey[1] !== date });
       qc.invalidateQueries({ queryKey: ["coach"] });
+      qc.invalidateQueries({ queryKey: ["foods", serverEntry.food.id, "last-quantity"] });
     },
   });
 }
@@ -188,7 +206,7 @@ export function useBulkAddLog(date: string) {
         method: "POST",
         body: JSON.stringify({
           date,
-          loggedAt: input.loggedAt,
+          loggedAt: input.loggedAt ?? localIsoNoTz(),
           entries: input.entries.map((e) => ({
             foodId: e.food.id,
             quantityGrams: e.quantityGrams,
@@ -199,21 +217,25 @@ export function useBulkAddLog(date: string) {
       }),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: ["logs", date] });
-      const previous = qc.getQueryData<DayLog>(["logs", date]);
       const optimisticEntries: LogEntry[] = input.entries.map((e) => ({
         id: `temp-${crypto.randomUUID()}`,
         quantityGrams: e.quantityGrams,
         loggedAt: input.loggedAt ?? localIsoNoTz(),
         food: e.food,
         nutrition: scaleNutrition(e.food, e.quantityGrams),
+        unitType: e.unitType ?? null,
+        unitMeasureName: e.unitMeasureName ?? null,
       }));
       qc.setQueryData<DayLog>(["logs", date], (old) =>
         withEntries(date, [...(old?.entries ?? []), ...optimisticEntries], old?.incomplete ?? false)
       );
-      return { previous, tempIds: optimisticEntries.map((e) => e.id) };
+      return { tempIds: optimisticEntries.map((e) => e.id) };
     },
     onError: (_err, _input, ctx) => {
-      if (ctx?.previous) qc.setQueryData(["logs", date], ctx.previous);
+      if (!ctx) return;
+      qc.setQueryData<DayLog>(["logs", date], (old) => old
+        ? withEntries(date, old.entries.filter((entry) => !ctx.tempIds.includes(entry.id)), old.incomplete)
+        : old);
     },
     onSuccess: (data, _input, ctx) => {
       qc.setQueryData<DayLog>(["logs", date], (old) => {
@@ -223,6 +245,9 @@ export function useBulkAddLog(date: string) {
       });
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "logs" && q.queryKey[1] !== date });
       qc.invalidateQueries({ queryKey: ["coach"] });
+      for (const entry of data.entries) {
+        qc.invalidateQueries({ queryKey: ["foods", entry.food.id, "last-quantity"] });
+      }
     },
   });
 }
@@ -246,7 +271,7 @@ export function useCopyDay(targetDate: string) {
     mutationFn: (input: { sourceDate: string }) =>
       apiFetch<{ copied: number }>("/logs/copy", {
         method: "POST",
-        body: JSON.stringify({ sourceDate: input.sourceDate, targetDate }),
+        body: JSON.stringify({ sourceDate: input.sourceDate, targetDate, loggedAt: localIsoNoTz() }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "logs" });
@@ -264,7 +289,7 @@ export function useCopyDay(targetDate: string) {
 export function useCopyLogEntries() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { date: string; loggedAt: string; items: { foodId: string; quantityGrams: number }[] }) =>
+    mutationFn: (input: { date: string; loggedAt: string; items: { foodId: string; quantityGrams: number; unitType?: string; unitMeasureName?: string }[] }) =>
       apiFetch<{ entries: LogEntry[] }>("/logs/bulk", {
         method: "POST",
         body: JSON.stringify({ date: input.date, loggedAt: input.loggedAt, entries: input.items }),
@@ -301,14 +326,18 @@ export function useDeleteLog(date: string) {
     mutationFn: (id: string) => apiFetch<null>(`/logs/${id}`, { method: "DELETE" }),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: ["logs", date] });
-      const previous = qc.getQueryData<DayLog>(["logs", date]);
+      const previous = qc.getQueryData<DayLog>(["logs", date])?.entries.find((entry) => entry.id === id);
       qc.setQueryData<DayLog>(["logs", date], (old) =>
         old ? withEntries(date, old.entries.filter((e) => e.id !== id), old.incomplete) : old
       );
       return { previous };
     },
     onError: (_err, _id, ctx) => {
-      if (ctx?.previous) qc.setQueryData(["logs", date], ctx.previous);
+      const previous = ctx?.previous;
+      if (!previous) return;
+      qc.setQueryData<DayLog>(["logs", date], (old) => old && !old.entries.some((entry) => entry.id === previous.id)
+        ? withEntries(date, [...old.entries, previous], old.incomplete)
+        : old);
     },
     onSuccess: () => {
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "logs" && q.queryKey[1] !== date });

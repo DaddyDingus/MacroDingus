@@ -42,6 +42,8 @@ import ConfirmDeleteSheet from "./ConfirmDeleteSheet";
 import PhotoSourceSheet from "./PhotoSourceSheet";
 import DiscardWarningSheet from "./DiscardWarningSheet";
 import OrbitLoadingAnimation from "./OrbitLoadingAnimation";
+import AppLoading from "./AppLoading";
+import ScreenErrorState from "./ScreenErrorState";
 import { foodMeasures } from "../lib/foodMeasures";
 import DecimalInput from "./DecimalInput";
 import SwipeToDeleteRow from "./SwipeToDeleteRow";
@@ -283,6 +285,15 @@ export default function AddFoodSheet({
   // and this entry point's old single-button screen never had that footgun.
   const [quickLogInitialFood, setQuickLogInitialFood] = useState(false);
   const [scannedBarcode, setScannedBarcode] = useState<string | undefined>(undefined);
+  const [operationError, setOperationError] = useState<string | null>(null);
+  // Today keeps this component mounted while it is closed. A completed
+  // request may refresh its cache, but may only stage foods or navigate the
+  // exact sheet session that started it.
+  const sessionEpochRef = useRef(0);
+  useLayoutEffect(() => {
+    sessionEpochRef.current += 1;
+    return () => { sessionEpochRef.current += 1; };
+  }, [open, editingEntry, initialFood, initialStep, date]);
   // Set only by Food Detail's "To custom" button — seeds the "create" step's
   // form with an existing food's nutrition data so editing-then-saving
   // produces a separate new food. Cleared on every open (reset effect below)
@@ -323,12 +334,18 @@ export default function AddFoodSheet({
   // ingredient breakdown, which FoodDetailScreen never has (it only knows
   // the materialized `foods` row) — this drives a one-shot useRecipeDetail
   // fetch by id, consumed by the effect below once it resolves.
-  const [pendingRecipeAction, setPendingRecipeAction] = useState<{ recipeId: string; action: "edit" | "explode" | "duplicate" } | null>(null);
+  const [pendingRecipeAction, setPendingRecipeAction] = useState<{ recipeId: string; action: "edit" | "explode" | "duplicate"; session: number } | null>(null);
   // Which snap point the Search sheet (Layer 2) is at — expanded by default
   // whenever the modal opens (see the reset effect below), toggled by the
   // header's chevron, a drag on the sheet's own grabber, or tapping a tab
   // while collapsed.
-  const [sheetExpanded, setSheetExpanded] = useState(true);
+  const [sheetExpandedState, setSheetExpanded] = useState(true);
+  // Only diary logging has a Plate View beneath this sheet. Ingredient
+  // picking must stay expanded even when Describe, AI food lookup or Explode
+  // requests a plate reveal; collapsing would expose the parent recipe form
+  // underneath an otherwise still-open picker. Swipe-down still requests
+  // dismissal through onExpandedChange, including the staged-food warning.
+  const sheetExpanded = !!onPickItems || sheetExpandedState;
   // Kept in sync eagerly inside the back handler as well as on render. A
   // second, very fast gesture can arrive before React has committed the
   // collapse; reading only the render closure there could consume the outer
@@ -604,6 +621,7 @@ export default function AddFoodSheet({
     setAiLookupError(null);
     setAiLookupNotice(null);
     setScannedBarcode(undefined);
+    setOperationError(null);
     setCreatePrefillFood(null);
     setRecipeImportUrlInput("");
     setRecipeImportError(null);
@@ -653,10 +671,10 @@ export default function AddFoodSheet({
     describeCompletionTimerRef.current = window.setTimeout(() => {
       describeCompletionTimerRef.current = null;
       setDescribeCompletion(null);
-      // The reveal is the handoff: the resolved foods are now visible in
-      // Plate View, where their quantities can be checked before logging.
+      // Diary logging reveals Plate View. Ingredient pickers remain expanded
+      // so another description or search can add to the same staged batch.
       setSheetExpanded(false);
-    }, 2800);
+    }, 1900);
   }
 
   // One history entry per back press this sheet can absorb: one for the sheet
@@ -782,6 +800,7 @@ export default function AddFoodSheet({
   const customFoods = useCustomFoods();
   const aiSourcedFoods = useAiSourcedFoods();
   const aiFoodLookup = useAiFoodLookup();
+  const libraryQueryState = libraryView === "recipes" ? recipes : libraryView === "foods" ? customFoods : libraryView === "ai" ? aiSourcedFoods : favorites;
   const addFavorite = useAddFavorite();
   const removeFavorite = useRemoveFavorite();
 
@@ -803,7 +822,7 @@ export default function AddFoodSheet({
   // prop is a plain toggled boolean — exactly the false→true transition
   // that hits this.
   useEffect(() => {
-    if (!pendingRecipeAction || !pendingRecipeDetail.data) return;
+    if (!open || !pendingRecipeAction || pendingRecipeAction.session !== sessionEpochRef.current || !pendingRecipeDetail.data) return;
     const detail = pendingRecipeDetail.data;
     const { action, recipeId } = pendingRecipeAction;
     if (action === "explode") {
@@ -834,11 +853,10 @@ export default function AddFoodSheet({
       changeStep("recipe");
     }
     setPendingRecipeAction(null);
-    // pendingRecipeDetail.data deliberately the only dep that matters here —
-    // this should fire exactly once per requestRecipeAction call, right when
-    // its fetch resolves, not on every unrelated re-render.
+    // A repeated action can use the same cached data reference. The action
+    // itself must trigger this effect even when no fresh fetch is needed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingRecipeDetail.data]);
+  }, [open, pendingRecipeAction, pendingRecipeDetail.data]);
 
   if (!open) return null;
 
@@ -918,7 +936,10 @@ export default function AddFoodSheet({
     // cache-or-fetch endpoint the barcode scanner uses, so staging always
     // references a real foods.id.
     if (food.id.startsWith("off:") && food.barcode) {
-      barcodeLookup.mutate(food.barcode, { onSuccess: (resolved) => pickFood(resolved) });
+      const session = sessionEpochRef.current;
+      barcodeLookup.mutate(food.barcode, { onSuccess: (resolved) => {
+        if (session === sessionEpochRef.current) pickFood(resolved);
+      } });
       return;
     }
     if (activeTab === "search") recordFoodSearchSelection(query, food);
@@ -929,6 +950,7 @@ export default function AddFoodSheet({
   function runAiFoodLookup(clarification?: string) {
     const description = query.trim();
     if (description.length < 2 || aiFoodLookup.isPending) return;
+    const session = sessionEpochRef.current;
     dismissNativeKeyboard();
     setAiLookupError(null);
     // A retry (tapping "AI food" again, or answering a clarification option)
@@ -939,6 +961,7 @@ export default function AddFoodSheet({
     setAiLookupClarification(null);
     aiFoodLookup.mutate({ description, clarification }, {
       onSuccess: (result) => {
+        if (session !== sessionEpochRef.current) return;
         if (result.status === "clarification") {
           setAiLookupClarification({ question: result.question, options: result.options });
           return;
@@ -953,7 +976,9 @@ export default function AddFoodSheet({
         });
         setSheetExpanded(false);
       },
-      onError: (error) => setAiLookupError(error instanceof Error ? error.message : "Couldn't look up that food"),
+      onError: (error) => {
+        if (session === sessionEpochRef.current) setAiLookupError(error instanceof Error ? error.message : "Couldn't look up that food");
+      },
     });
   }
 
@@ -976,7 +1001,10 @@ export default function AddFoodSheet({
   // `off:` search result doesn't carry until resolved.
   function openFoodDetail(food: Food) {
     if (food.id.startsWith("off:") && food.barcode) {
-      barcodeLookup.mutate(food.barcode, { onSuccess: (resolved) => openFoodDetail(resolved) });
+      const session = sessionEpochRef.current;
+      barcodeLookup.mutate(food.barcode, { onSuccess: (resolved) => {
+        if (session === sessionEpochRef.current) openFoodDetail(resolved);
+      } });
       return;
     }
     setSelectedFood(food);
@@ -1003,37 +1031,63 @@ export default function AddFoodSheet({
 
   function requestRecipeAction(food: Food, action: "edit" | "explode" | "duplicate") {
     const recipeId = recipeIdForFood(food.id);
-    if (recipeId) setPendingRecipeAction({ recipeId, action });
+    if (recipeId) setPendingRecipeAction({ recipeId, action, session: sessionEpochRef.current });
   }
 
   // Same source-based branch Food Detail's own onDeleteFood already uses
   // (see the "detail" step's render below) — a recipe deletes via its
   // recipes.id, not the materialized foods.id LibraryTab's rows carry.
-  function deleteLibraryFood(food: Food) {
+  function deleteLibraryFood(food: Food, onDeleted = () => setPendingLibraryDelete(null)) {
+    if (deleteFood.isPending || deleteRecipe.isPending) return;
+    const session = sessionEpochRef.current;
+    setOperationError(null);
+    const callbacks = {
+      onSuccess: () => { if (session === sessionEpochRef.current) onDeleted(); },
+      onError: (error: Error) => { if (session === sessionEpochRef.current) setOperationError(error.message); },
+    };
     if (food.source === "recipe") {
       const recipeId = recipeIdForFood(food.id);
-      if (recipeId) deleteRecipe.mutate(recipeId);
+      if (recipeId) deleteRecipe.mutate(recipeId, callbacks);
     } else {
-      deleteFood.mutate(food.id);
+      deleteFood.mutate(food.id, callbacks);
     }
   }
 
   function saveEditedQuantity(quantityGrams: number, unit?: { unitType: string; unitMeasureName?: string }) {
-    if (!editingEntry) return;
-    updateLog.mutate({ id: editingEntry.id, quantityGrams, unitType: unit?.unitType, unitMeasureName: unit?.unitMeasureName });
-    closeSheet();
+    if (!editingEntry || updateLog.isPending) return;
+    const session = sessionEpochRef.current;
+    setOperationError(null);
+    updateLog.mutate(
+      { id: editingEntry.id, quantityGrams, unitType: unit?.unitType, unitMeasureName: unit?.unitMeasureName },
+      {
+        onSuccess: () => { if (session === sessionEpochRef.current) closeSheet(); },
+        onError: (error) => { if (session === sessionEpochRef.current) setOperationError(error.message); },
+      }
+    );
   }
 
   function removeEntry() {
-    if (!editingEntry) return;
-    deleteLog.mutate(editingEntry.id);
-    closeSheet();
+    if (!editingEntry || deleteLog.isPending) return;
+    const session = sessionEpochRef.current;
+    setOperationError(null);
+    deleteLog.mutate(editingEntry.id, {
+      onSuccess: () => {
+        if (session !== sessionEpochRef.current) return;
+        setShowDeleteConfirm(false);
+        closeSheet();
+      },
+      onError: (error) => { if (session === sessionEpochRef.current) setOperationError(error.message); },
+    });
   }
 
   function handleScan(barcode: string) {
+    const session = sessionEpochRef.current;
     barcodeLookup.mutate(barcode, {
-      onSuccess: (food) => openFoodDetail(food),
+      onSuccess: (food) => {
+        if (session === sessionEpochRef.current) openFoodDetail(food);
+      },
       onError: () => {
+        if (session !== sessionEpochRef.current) return;
         setScannedBarcode(barcode);
         changeStep("create");
       },
@@ -1046,10 +1100,12 @@ export default function AddFoodSheet({
   // CreateRecipeFromGroupSheet's own group-to-recipe prefill.
   function submitRecipeImport() {
     const url = recipeImportUrlInput.trim();
-    if (!url) return;
+    if (!url || importRecipeUrl.isPending) return;
+    const session = sessionEpochRef.current;
     setRecipeImportError(null);
     importRecipeUrl.mutate(url, {
       onSuccess: (result) => {
+        if (session !== sessionEpochRef.current) return;
         setEditingRecipeId(null);
         setRecipeImportInitial({
           name: result.name,
@@ -1059,7 +1115,9 @@ export default function AddFoodSheet({
         });
         changeStep("recipe");
       },
-      onError: (err) => setRecipeImportError(err instanceof Error ? err.message : "Couldn't import a recipe from that link"),
+      onError: (err) => {
+        if (session === sessionEpochRef.current) setRecipeImportError(err instanceof Error ? err.message : "Couldn't import a recipe from that link");
+      },
     });
   }
 
@@ -1068,9 +1126,12 @@ export default function AddFoodSheet({
   // a URL (see engine/recipeImport.ts's importRecipeFromPhoto). Called
   // directly from the hidden file inputs' onChange, not a form submit.
   function submitRecipeImportPhoto(file: File) {
+    if (importRecipePhoto.isPending) return;
+    const session = sessionEpochRef.current;
     setRecipeImportPhotoError(null);
     importRecipePhoto.mutate({ file, description: recipePhotoDescription }, {
       onSuccess: (result) => {
+        if (session !== sessionEpochRef.current) return;
         setEditingRecipeId(null);
         setRecipeImportInitial({
           name: result.name,
@@ -1080,7 +1141,9 @@ export default function AddFoodSheet({
         });
         changeStep("recipe");
       },
-      onError: (err) => setRecipeImportPhotoError(err instanceof Error ? err.message : "Couldn't import a recipe from that photo"),
+      onError: (err) => {
+        if (session === sessionEpochRef.current) setRecipeImportPhotoError(err instanceof Error ? err.message : "Couldn't import a recipe from that photo");
+      },
     });
   }
 
@@ -1098,6 +1161,8 @@ export default function AddFoodSheet({
   // a checked-rows Set.
   function confirmPlate() {
     if (stagedPlate.length === 0 || bulkAddLog.isPending) return;
+    setOperationError(null);
+    const session = sessionEpochRef.current;
     const entries = stagedPlate.map((item) => ({
       food: item.food,
       quantityGrams: item.quantityGrams,
@@ -1113,10 +1178,12 @@ export default function AddFoodSheet({
         { entries, loggedAt: loggedAtOverride },
         {
           onSuccess: () => {
+            if (session !== sessionEpochRef.current) return;
             clearPlate();
             dismissNativeKeyboard();
             (onLogged ?? onClose)();
           },
+          onError: (error) => { if (session === sessionEpochRef.current) setOperationError(error.message); },
         }
       );
     }
@@ -1135,6 +1202,8 @@ export default function AddFoodSheet({
     unit?: { unitType: string; unitMeasureName?: string }
   ) {
     if ((stagedPlate.length === 0 && quantityGrams <= 0) || bulkAddLog.isPending) return;
+    setOperationError(null);
+    const session = sessionEpochRef.current;
     const entries = [
       ...stagedPlate.map((item) => ({
         food: item.food,
@@ -1155,10 +1224,12 @@ export default function AddFoodSheet({
         { entries, loggedAt: loggedAtOverride },
         {
           onSuccess: () => {
+            if (session !== sessionEpochRef.current) return;
             clearPlate();
             dismissNativeKeyboard();
             (onLogged ?? onClose)();
           },
+          onError: (error) => { if (session === sessionEpochRef.current) setOperationError(error.message); },
         }
       );
     }
@@ -1538,10 +1609,12 @@ export default function AddFoodSheet({
                           {suggestions?.map((food) => (
                             <FoodRow key={food.id} food={food} onOpen={openFoodDetail} onQuickAdd={pickFood} />
                           ))}
+                          {((query.trim().length >= 2 && search.isPending && !search.isLocalError) || (!query.trim() && smartHistory.isPending)) && <AppLoading label="Finding foods…" compact />}
+                          {query.trim().length >= 2 && !search.isPending && search.isFetchingRemote && <AppLoading label="Checking online foods…" compact />}
                         </div>
                       )}
 
-                      {activeTab === "quickAdd" && <QuickAddTab createFood={createFood} onCreated={addToPlate} />}
+                      {activeTab === "quickAdd" && <QuickAddTab onCreated={addToPlate} />}
 
                       {activeTab === "describe" && (
                         <DescribeTab
@@ -1561,6 +1634,9 @@ export default function AddFoodSheet({
                           customFoods={customFoods.data}
                           aiSourcedFoods={aiSourcedFoods.data}
                           favorites={favorites.data}
+                          loading={libraryQueryState.isPending}
+                          error={libraryQueryState.isError && !libraryQueryState.data}
+                          onRetry={() => void libraryQueryState.refetch()}
                           onOpen={openFoodDetail}
                           onQuickAdd={pickFood}
                           onCreateFood={() => changeStep("create")}
@@ -1653,6 +1729,7 @@ export default function AddFoodSheet({
                 unmounting it here instead of just visually collapsing it
                 would have made that gap real, not just a stale reading. */}
             <div ref={actionBarRef}>
+              {operationError && <p role="alert" className="px-4 py-2 text-sm text-red-400">{operationError}</p>}
               {editingPlateKey && stagedPlate.some((i) => i.key === editingPlateKey) ? (
                 <QuantityPresetBar
                   item={stagedPlate.find((i) => i.key === editingPlateKey)!}
@@ -1693,6 +1770,10 @@ export default function AddFoodSheet({
             plateTotals={plateTotals}
             targets={targets}
             stagedCount={stagedPlate.length}
+            actionPending={editingEntry ? updateLog.isPending || deleteLog.isPending : bulkAddLog.isPending}
+            actionError={operationError}
+            deletePending={deleteFood.isPending || deleteRecipe.isPending}
+            deleteError={operationError}
             initialQuantityGrams={editingEntry?.quantityGrams}
             backLabel={editingEntry ? "Close" : "Back to search results"}
             onBack={() => (editingEntry ? closeSheet() : changeStep("browse"))}
@@ -1752,9 +1833,9 @@ export default function AddFoodSheet({
             onDeleteFood={
               !editingEntry
                 ? selectedFood.source === "custom" || selectedFood.source === "ai_estimate" || selectedFood.source === "ai_sourced" || selectedFood.source === "afcd"
-                  ? () => deleteFood.mutate(selectedFood.id, { onSuccess: () => changeStep("browse") })
+                  ? () => deleteLibraryFood(selectedFood, () => changeStep("browse"))
                   : selectedFood.source === "recipe" && recipeIdForFood(selectedFood.id)
-                    ? () => deleteRecipe.mutate(recipeIdForFood(selectedFood.id)!, { onSuccess: () => changeStep("browse") })
+                    ? () => deleteLibraryFood(selectedFood, () => changeStep("browse"))
                     : undefined
                 : undefined
             }
@@ -1774,10 +1855,11 @@ export default function AddFoodSheet({
               setCreatePrefillFood(null);
               changeStep("browse");
             }}
-            onCreated={(food) => {
-              createFood.mutate(food, {
-                onSuccess: (created) => pickFood(created),
-              });
+            onCreated={async (food) => {
+              const session = sessionEpochRef.current;
+              const created = await createFood.mutateAsync(food);
+              if (session !== sessionEpochRef.current) return;
+              pickFood(created);
               setCreatePrefillFood(null);
             }}
           />
@@ -2023,9 +2105,10 @@ export default function AddFoodSheet({
               // detail view (still the current selectedFood throughout) —
               // every other path here has no such screen to go back to.
               onCancel={() => changeStep(editingRecipeId ? "detail" : "browse")}
-              onCreated={(input) => {
+              onCreated={async (input) => {
+                const session = sessionEpochRef.current;
                 if (editingRecipeId) {
-                  updateRecipe.mutate(
+                  await updateRecipe.mutateAsync(
                     {
                       name: input.name,
                       icon: input.icon,
@@ -2036,12 +2119,12 @@ export default function AddFoodSheet({
                         foodId: i.food.id,
                         quantityGrams: i.quantityGrams,
                       })),
-                    },
-                    { onSuccess: onClose }
+                    }
                   );
+                  if (session === sessionEpochRef.current) onClose();
                   return;
                 }
-                createRecipe.mutate(
+                await createRecipe.mutateAsync(
                   {
                     name: input.name,
                     icon: input.icon,
@@ -2052,25 +2135,27 @@ export default function AddFoodSheet({
                       foodId: i.food.id,
                       quantityGrams: i.quantityGrams,
                     })),
-                  },
-                  {
-                    onSuccess: () => {
-                      // Saving a recipe only adds it to the library. It is
-                      // not the same action as choosing a recipe to log, so
-                      // return to the recipe list without staging it.
-                      setActiveTab("library");
-                      setLibraryView("recipes");
-                      changeStep("browse");
-                    },
                   }
                 );
+                if (session !== sessionEpochRef.current) return;
+                // Saving a recipe adds it to the library without staging it.
+                setActiveTab("library");
+                setLibraryView("recipes");
+                changeStep("browse");
               }}
             />
           </div>
         )}
     </div>
 
-      {describeCompletion && <DescribeCompletionMoment count={describeCompletion.count} />}
+      {describeCompletion && <DescribeCompletionMoment count={describeCompletion.count} ingredientPicker={!!onPickItems} />}
+      {pendingRecipeAction && !pendingRecipeDetail.data && (
+        <div className="fixed inset-0 z-[55] grid place-items-center bg-dashboardBg/95 px-4">
+          {pendingRecipeDetail.isError
+            ? <ScreenErrorState title="Couldn't open this recipe" onRetry={() => void pendingRecipeDetail.refetch()} onBack={() => setPendingRecipeAction(null)} />
+            : <AppLoading label="Opening recipe…" />}
+        </div>
+      )}
       {step === "scan" && (
         <Suspense fallback={<div className="fixed inset-0 z-[60] bg-black" />}>
           <BarcodeScanner onScan={handleScan} onClose={() => changeStep("browse")} />
@@ -2107,10 +2192,10 @@ export default function AddFoodSheet({
           confirmLabel="Delete Food"
           onConfirm={() => {
             deleteLibraryFood(pendingLibraryDelete);
-            setPendingLibraryDelete(null);
           }}
           onClose={() => setPendingLibraryDelete(null)}
           isPending={deleteFood.isPending || deleteRecipe.isPending}
+          error={operationError}
         />
       )}
 
@@ -2119,12 +2204,10 @@ export default function AddFoodSheet({
           title="Delete Food"
           message="Remove this entry from your log? This can't be undone."
           confirmLabel="Delete Food"
-          onConfirm={() => {
-            setShowDeleteConfirm(false);
-            removeEntry();
-          }}
+          onConfirm={removeEntry}
           onClose={() => setShowDeleteConfirm(false)}
           isPending={deleteLog.isPending}
+          error={operationError}
         />
       )}
 
@@ -2182,7 +2265,7 @@ function FoodRow({
   const n = scaleNutrition(food, refGrams);
   const { unit: energyUnit } = useEnergyUnit();
   const originLabel = food.brand?.trim()
-    || (food.source === "afcd" ? "Generic" : food.source === "ai_sourced" ? "AI sourced" : food.source === "recipe" ? "Recipe" : food.source === "custom" ? "Custom food" : null);
+    || (food.source === "afcd" ? "Generic" : food.source === "openfoodfacts" ? "Open Food Facts" : food.source === "ai_sourced" ? "AI sourced" : food.source === "recipe" ? "Recipe" : food.source === "custom" ? "Custom food" : null);
   const rowClassName = "w-full flex items-center gap-3 px-4 py-2.5 bg-dashboardBg border-b border-dashboardDivider/60";
   const content = (
     <>
@@ -2229,6 +2312,9 @@ function LibraryTab({
   customFoods,
   aiSourcedFoods,
   favorites,
+  loading,
+  error,
+  onRetry,
   onOpen,
   onQuickAdd,
   onCreateFood,
@@ -2242,6 +2328,9 @@ function LibraryTab({
   customFoods: Food[] | undefined;
   aiSourcedFoods: Food[] | undefined;
   favorites: Food[] | undefined;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
   onOpen: (food: Food) => void;
   onQuickAdd: (food: Food) => void;
   onCreateFood: () => void;
@@ -2325,6 +2414,8 @@ function LibraryTab({
         </div>
       </div>
 
+      {loading && <AppLoading label="Opening your library…" compact />}
+      {error && <ScreenErrorState title="Couldn't load your library" onRetry={onRetry} />}
       {items?.length === 0 && <p className="px-4 py-6 text-sm text-muted text-center">{emptyMessage}</p>}
       {items && items.length > 0 && filteredItems?.length === 0 && (
         <p className="px-4 py-6 text-sm text-muted text-center">No matches for "{libraryQuery.trim()}".</p>
@@ -2766,12 +2857,11 @@ function StagedPlateSection({
 // of closing the sheet, so a few quick-adds in a row can all land on the
 // same plate before one batch commit.
 function QuickAddTab({
-  createFood,
   onCreated,
 }: {
-  createFood: ReturnType<typeof useCreateFood>;
   onCreated: (food: Food) => void;
 }) {
+  const createFood = useCreateFood();
   const [name, setName] = useState("");
   const [protein, setProtein] = useState("");
   const [carbs, setCarbs] = useState("");
@@ -2787,7 +2877,9 @@ function QuickAddTab({
     const c = Number(carbs) || 0;
     const f = Number(fat) || 0;
     setCalories(String(Math.round(kcalToUnit(p * 4 + c * 4 + f * 9, energyUnit))));
-  }, [protein, carbs, fat, energyUnit]);
+    // Unit changes convert the displayed value in toggleEnergyUnit; only
+    // editing a macro should replace manually entered label calories.
+  }, [protein, carbs, fat]);
 
   const canSave = name.trim() !== "" && calories.trim() !== "";
 
@@ -2801,7 +2893,7 @@ function QuickAddTab({
   }
 
   function submit() {
-    if (!canSave) return;
+    if (!canSave || createFood.isPending) return;
     createFood.mutate(
       {
         name: name.trim(),
@@ -2892,6 +2984,7 @@ function QuickAddTab({
         </div>
       </div>
       <div className="p-4 shrink-0">
+        {createFood.isError && <p role="alert" className="mb-3 text-sm text-red-400">{createFood.error instanceof Error ? createFood.error.message : "Couldn't add that food. Please try again."}</p>}
         {/* Accent (not white) so it reads as a distinct "stage this one item"
             action from the pinned white "Log Foods" bar below, which commits
             the whole plate — same accent-CTA convention as every other
@@ -2906,26 +2999,26 @@ function QuickAddTab({
           className="w-full py-3 rounded-full bg-accent text-sm font-bold disabled:opacity-40"
           style={{ color: "#0B1210" }}
         >
-          Add to Plate
+          {createFood.isPending ? <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" />Adding…</span> : "Add to Plate"}
         </button>
       </div>
     </>
   );
 }
 
-function DescribeCompletionMoment({ count }: { count: number }) {
+function DescribeCompletionMoment({ count, ingredientPicker }: { count: number; ingredientPicker: boolean }) {
   return (
-    <div className="fixed inset-0 z-[55] flex items-center justify-center bg-dashboardBg/95 px-6 backdrop-blur-sm">
+    <div role="status" className="fixed inset-0 z-[55] flex items-center justify-center bg-dashboardBg/95 px-6 backdrop-blur-sm">
       <div className="w-full max-w-xs text-center">
         <div className="relative mx-auto mb-6 grid h-24 w-24 place-items-center rounded-full bg-accent/15 ring-1 ring-accent/40 shadow-[0_0_50px_rgba(116,158,244,0.18)] describe-resolve-pop">
           <span className="absolute inset-2 rounded-full border border-accent/30 describe-resolve-ring" aria-hidden="true" />
           <CircleCheck className="h-11 w-11 text-accent" strokeWidth={1.75} />
         </div>
-        <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-accent">Plate ready</p>
+        <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-accent">{ingredientPicker ? "Ingredients ready" : "Plate ready"}</p>
         <h2 className="mt-2 text-2xl font-bold text-white">
           {count} food{count === 1 ? "" : "s"} added
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted">Review quantities before logging.</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted">{ingredientPicker ? "Continue adding ingredients, or add them to your recipe." : "Review quantities before logging."}</p>
       </div>
     </div>
   );
@@ -2973,21 +3066,16 @@ function DescribeTab({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const libraryInputRef = useRef<HTMLInputElement>(null);
   const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
+  const allowNextNewlineRef = useRef(false);
 
   function attachPhoto(file: File) {
     setPhoto(file);
-    setPhotoPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return URL.createObjectURL(file);
-    });
+    setPhotoPreviewUrl(URL.createObjectURL(file));
   }
 
   function removePhoto() {
     setPhoto(null);
-    setPhotoPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    setPhotoPreviewUrl(null);
   }
 
   // Revokes on unmount too (not just on replace/remove) — closing the sheet
@@ -2996,8 +3084,7 @@ function DescribeTab({
     return () => {
       if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [photoPreviewUrl]);
 
   // Takes the string to submit explicitly rather than always reading `text`
   // — the onChange handler below needs to submit the just-typed value
@@ -3052,13 +3139,17 @@ function DescribeTab({
             value={text}
             onChange={(e) => {
               const value = e.target.value;
+              const input = e.nativeEvent as InputEvent;
+              const insertedNewline = input.inputType === "insertLineBreak" || input.inputType === "insertParagraph" || (input.inputType === "insertText" && input.data === "\n");
+              const keepNewline = allowNextNewlineRef.current;
+              allowNextNewlineRef.current = false;
               // Many Android on-screen keyboards (Gboard, Samsung Keyboard)
               // never fire a real keydown for Enter inside a textarea — the
               // IME inserts the newline directly via this input event
               // instead, so onKeyDown below alone misses it there entirely.
               // Detecting a trailing "\n" here catches Enter regardless of
               // which path the platform actually took.
-              if (value.endsWith("\n")) {
+              if (value.endsWith("\n") && insertedNewline && !keepNewline && !input.isComposing) {
                 const trimmed = value.slice(0, -1);
                 setText(trimmed);
                 submit(trimmed);
@@ -3067,10 +3158,11 @@ function DescribeTab({
               setText(value);
             }}
             onKeyDown={(e) => {
+              allowNextNewlineRef.current = e.key === "Enter" && e.shiftKey;
               // Covers browsers/keyboards that *do* fire a proper keydown
               // (desktop, iOS) — Enter submits, Shift+Enter still inserts a
               // real newline.
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit();
               }

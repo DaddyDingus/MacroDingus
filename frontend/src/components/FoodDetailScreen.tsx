@@ -184,10 +184,8 @@ const CARB_DETAIL_META: Record<string, MicroMeta> = {
 };
 
 // food.microsJson is `{ "vitamin-c_100g": 0.06, ... }` (grams per 100g) or
-// null — only ever populated for OpenFoodFacts-sourced foods, and only for
-// whichever fields that specific product actually reported, so this can
-// (and often will) return an empty/partial list, including for every custom
-// food and recipe (materialized foods never carry OFF micros at all).
+// null. AFCD, product labels, custom foods and recipes can supply partial
+// panels. Display only the nutrients actually provided.
 function parseMicros(microsJson: string | null): Record<string, number> {
   if (!microsJson) return {};
   try {
@@ -416,8 +414,16 @@ export default function FoodDetailScreen({
   dayLabel,
   commitLabel = "Log Foods",
   hideTargetsUi = false,
+  actionPending = false,
+  actionError,
+  deletePending = false,
+  deleteError,
 }: {
   food: Food;
+  actionPending?: boolean;
+  actionError?: string | null;
+  deletePending?: boolean;
+  deleteError?: string | null;
   totals?: Nutrition;
   // Already-staged plate items elsewhere in this AddFoodSheet session — folded
   // into the persistent header's "N left" badges the same way BrowseHeader
@@ -1242,27 +1248,28 @@ export default function FoodDetailScreen({
           </div>
         </div>
 
+        {actionError && <p role="alert" className="mb-3 text-sm text-red-400">{actionError}</p>}
         {editing ? (
           <ActionButtons
             leftLabel="Delete"
             onLeft={editing.onDelete}
-            leftDisabled={false}
-            rightLabel="Save"
+            leftDisabled={actionPending}
+            rightLabel={actionPending ? "Saving…" : "Save"}
             onRight={() => editing.onSave(quantityGrams, currentUnitMeta())}
-            rightDisabled={quantityGrams <= 0}
+            rightDisabled={quantityGrams <= 0 || actionPending}
           />
         ) : (
           <ActionButtons
             leftLabel={
-              stagedCount + (quantityGrams > 0 ? 1 : 0) > 0
+              actionPending ? "Logging…" : stagedCount + (quantityGrams > 0 ? 1 : 0) > 0
                 ? `${commitLabel} (${stagedCount + (quantityGrams > 0 ? 1 : 0)})`
                 : commitLabel
             }
             onLeft={() => onLogFoods(food, quantityGrams, currentUnitMeta())}
-            leftDisabled={quantityGrams <= 0 && stagedCount === 0}
+            leftDisabled={actionPending || (quantityGrams <= 0 && stagedCount === 0)}
             rightLabel="Add"
             onRight={() => onAdd(food, quantityGrams, currentUnitMeta())}
-            rightDisabled={quantityGrams <= 0}
+            rightDisabled={quantityGrams <= 0 || actionPending}
           />
         )}
       </div>
@@ -1274,6 +1281,8 @@ export default function FoodDetailScreen({
           confirmLabel="Delete Food"
           onConfirm={onDeleteFood}
           onClose={() => setConfirmingDelete(false)}
+          isPending={deletePending}
+          error={deleteError}
         />
       )}
     </div>

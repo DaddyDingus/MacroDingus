@@ -37,7 +37,8 @@ function windowStat(
   let targetCount = 0;
   for (const d of dates) {
     const row = history.get(d);
-    if (row?.logged && !row.incomplete) {
+    // Incomplete means unsuitable for averages, not that nothing was eaten.
+    if (row?.logged && (days === 1 || !row.incomplete)) {
       actualSum += row[metricKey];
       actualCount++;
     }

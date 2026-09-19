@@ -11,17 +11,21 @@ export function useFoodSearch(query: string, debouncedRemoteQuery: string) {
   // the remote debounce, so a known household/AFCD food can render as soon as
   // the local network round-trip completes.
   const local = useQuery({
-    queryKey: ["foods", "search", "local", normalizedQuery],
+    // Version the keys to retire persisted results from older matching and
+    // nutrition validation rules. Recheck on each search/reopen.
+    queryKey: ["foods", "search", "local", "v2", normalizedQuery],
     queryFn: () => apiFetch<Food[]>(`/foods?q=${encodeURIComponent(normalizedQuery)}`),
     enabled: normalizedQuery.length >= 2,
+    staleTime: 0,
   });
   // OFF-only: still waits for the typing pause. The query equality gate keeps
   // results for the previous word from appearing beneath fresh local results
   // during the 350ms before debouncedRemoteQuery catches up.
   const remote = useQuery({
-    queryKey: ["foods", "search", "remote", normalizedRemoteQuery],
+    queryKey: ["foods", "search", "remote", "v2", normalizedRemoteQuery],
     queryFn: () => apiFetch<Food[]>(`/foods/remote?q=${encodeURIComponent(normalizedRemoteQuery)}`),
     enabled: remoteMatchesCurrentQuery && normalizedRemoteQuery.length >= 2,
+    staleTime: 0,
   });
 
   const data = useMemo(() => {

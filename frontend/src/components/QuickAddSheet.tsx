@@ -1,9 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Loader2 } from "lucide-react";
 import { useCreateFood } from "../api/foods";
 import { useAddLog } from "../api/logs";
+import type { Food } from "../api/types";
 import { useEnergyUnit, kcalToUnit, unitToKcal, energyUnitLabel, type EnergyUnit } from "../lib/energyUnit";
 import BottomSheet from "./BottomSheet";
 import DecimalKeypad from "./DecimalKeypad";
+import { afterNativeKeyboardCloses } from "./DecimalInput";
 
 type MacroField = "protein" | "carbs" | "fat" | "calories";
 
@@ -70,6 +73,8 @@ export default function QuickAddSheet({
   const [calories, setCalories] = useState("");
   const [activeMacro, setActiveMacro] = useState<MacroField | null>(null);
   const [allSelected, setAllSelected] = useState(false);
+  const pendingKeypadRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => pendingKeypadRef.current?.(), []);
   // Local, not the global preference: this toggle just changes which unit
   // this one field is typed/read in, mirroring CreateFoodForm's toggle. It
   // used to call the shared setUnit and so silently flipped the whole app's
@@ -79,6 +84,9 @@ export default function QuickAddSheet({
 
   const createFood = useCreateFood();
   const addLog = useAddLog(date);
+  const submittingRef = useRef(false);
+  const createdDraftRef = useRef<{ signature: string; food: Food } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!protein.trim() && !carbs.trim() && !fat.trim()) return;
@@ -86,7 +94,9 @@ export default function QuickAddSheet({
     const c = Number(carbs) || 0;
     const f = Number(fat) || 0;
     setCalories(String(Math.round(kcalToUnit(p * 4 + c * 4 + f * 9, energyUnit))));
-  }, [protein, carbs, fat, energyUnit]);
+    // Unit changes convert the displayed value without replacing a manual
+    // calorie entry with a fresh macro estimate.
+  }, [protein, carbs, fat]);
 
   // Opening the docked keypad reduces the form pane rather than growing the
   // whole sheet. Keep whichever macro was tapped inside that smaller pane,
@@ -94,7 +104,7 @@ export default function QuickAddSheet({
   useEffect(() => {
     if (!activeMacro) return;
     const timer = window.setTimeout(() => {
-      document.querySelector(`[data-quick-add-field="${activeMacro}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      document.querySelector(`[data-quick-add-field="${activeMacro}"]`)?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }, 210);
     return () => window.clearTimeout(timer);
   }, [activeMacro]);
@@ -128,13 +138,17 @@ export default function QuickAddSheet({
   }
 
   function openMacro(field: MacroField) {
+    pendingKeypadRef.current?.();
+    pendingKeypadRef.current = null;
     if (activeMacro === field) {
       setActiveMacro(null);
       return;
     }
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    setActiveMacro(field);
-    setAllSelected(Boolean(macroValue(field)));
+    pendingKeypadRef.current = afterNativeKeyboardCloses(() => {
+      pendingKeypadRef.current = null;
+      setActiveMacro(field);
+      setAllSelected(Boolean(macroValue(field)));
+    });
   }
 
   function tapDigit(digit: string) {
@@ -159,26 +173,33 @@ export default function QuickAddSheet({
     setAllSelected(false);
   }
 
-  function submit() {
-    if (!canSave || createFood.isPending || addLog.isPending) return;
-    createFood.mutate(
-      {
-        name: name.trim(),
-        servingSizeGrams: 100,
-        caloriesPer100g: unitToKcal(Number(calories) || 0, energyUnit),
-        proteinPer100g: Number(protein) || 0,
-        carbsPer100g: Number(carbs) || 0,
-        fatPer100g: Number(fat) || 0,
-      },
-      {
-        onSuccess: (food) => {
-          addLog.mutate(
-            { food, quantityGrams: 100 },
-            { onSuccess: () => (onLogged ?? onClose)() }
-          );
-        },
-      }
-    );
+  async function submit() {
+    if (!canSave || submittingRef.current) return;
+    submittingRef.current = true;
+    setSaveError(null);
+    const input = {
+      name: name.trim(),
+      servingSizeGrams: 100,
+      caloriesPer100g: unitToKcal(Number(calories) || 0, energyUnit),
+      proteinPer100g: Number(protein) || 0,
+      carbsPer100g: Number(carbs) || 0,
+      fatPer100g: Number(fat) || 0,
+    };
+    const signature = JSON.stringify(input);
+    try {
+      // If creating the food succeeded but logging it failed, a deliberate
+      // retry reuses that food instead of creating a duplicate library row.
+      const food = createdDraftRef.current?.signature === signature
+        ? createdDraftRef.current.food
+        : await createFood.mutateAsync(input);
+      createdDraftRef.current = { signature, food };
+      await addLog.mutateAsync({ food, quantityGrams: 100 });
+      (onLogged ?? onClose)();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Couldn't add that food. Please try again.");
+    } finally {
+      submittingRef.current = false;
+    }
   }
 
   return (
@@ -208,7 +229,11 @@ export default function QuickAddSheet({
             // Quick Add tab for the fuller story.
             autoComplete="off"
             value={name}
-            onFocus={() => setActiveMacro(null)}
+            onFocus={() => {
+              pendingKeypadRef.current?.();
+              pendingKeypadRef.current = null;
+              setActiveMacro(null);
+            }}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
             placeholder="e.g. Restaurant lunch"
@@ -252,13 +277,14 @@ export default function QuickAddSheet({
       </div>
 
       <div className="p-4 pt-2 shrink-0">
+        {saveError && <p role="alert" className="mb-3 text-sm text-red-400">{saveError}</p>}
         <button
           onClick={submit}
           disabled={!canSave || createFood.isPending || addLog.isPending}
           className="w-full min-h-14 rounded-xl bg-accent text-base disabled:opacity-40 font-medium"
           style={{ color: "#0B1210" }}
         >
-          Add
+          {createFood.isPending || addLog.isPending ? <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" />Adding…</span> : "Add"}
         </button>
       </div>
         </>

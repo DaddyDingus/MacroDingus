@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLogsHistory } from "../api/logs";
@@ -97,6 +99,10 @@ export default function MacrosDetailScreen() {
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([key, g]) => ({ key, label: g.label, entries: [...g.entries].reverse() }));
   const currentMonth = localDateString().slice(0, 7);
+
+  const requiredQueries = [fullHistory];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your macro history…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your macro history" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">

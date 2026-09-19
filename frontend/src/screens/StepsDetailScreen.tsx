@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useEffect, useMemo, useState } from "react";
 import { Footprints } from "lucide-react";
 import { useStepGoal, useSteps, useStepsStatus } from "../api/steps";
@@ -55,6 +57,10 @@ export default function StepsDetailScreen() {
   }
 
   let block = 0;
+  const requiredQueries = [history, status];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your step history…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your step history" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
+
   return (
     <div className="min-h-dvh pb-24">
       <header className="px-4 pt-5 pb-3">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CookingPot, Pencil, Plus, Flame } from "lucide-react";
+import { ChevronLeft, ChevronRight, CookingPot, Pencil, Plus, Flame, Loader2 } from "lucide-react";
 import type { Food } from "../api/types";
 import { scaleNutrition, sumNutrition } from "../lib/nutrition";
 import { localDateString } from "../lib/date";
@@ -87,7 +87,7 @@ export default function RecipeForm({
       scaleWeightGrams: number;
     } | null;
     ingredients: Ingredient[];
-  }) => void;
+  }) => void | Promise<unknown>;
   // Spread onto this form's own header (below) when it's rendered directly
   // as a BottomSheet's child (RecipeEditSheet, CreateRecipeFromGroupSheet) —
   // lets that header double as the sheet's drag-to-dismiss surface, same as
@@ -95,6 +95,9 @@ export default function RecipeForm({
   dragHandlers?: SheetDragHandlers;
 }) {
   const [name, setName] = useState(initial?.name ?? initialName);
+  const savingRef = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [icon, setIcon] = useState<string | null>(initial?.icon ?? null);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [ingredients, setIngredients] = useState<Ingredient[]>(initial?.ingredients ?? []);
@@ -216,27 +219,37 @@ export default function RecipeForm({
     setIngredients((prev) => prev.filter((_, i) => i !== index));
   }
 
-  function submit() {
-    if (!canSave) return;
-    onCreated({
-      name: name.trim(),
-      icon,
-      servings: servingsNum,
-      totalWeightGrams: selectedCookware
-        ? totalWeightGrams
-        : weightOverride.trim()
-          ? Number(weightOverride)
-          : undefined,
-      cookwareCalculation: selectedCookware
-        ? {
-            cookwareId: selectedCookware.id.startsWith("recipe-snapshot-") ? null : selectedCookware.id,
-            cookwareName: selectedCookware.name,
-            tareWeightGrams: selectedCookware.weightGrams,
-            scaleWeightGrams,
-          }
-        : null,
-      ingredients,
-    });
+  async function submit() {
+    if (!canSave || savingRef.current) return;
+    savingRef.current = true;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await onCreated({
+        name: name.trim(),
+        icon,
+        servings: servingsNum,
+        totalWeightGrams: selectedCookware
+          ? totalWeightGrams
+          : weightOverride.trim()
+            ? Number(weightOverride)
+            : undefined,
+        cookwareCalculation: selectedCookware
+          ? {
+              cookwareId: selectedCookware.id.startsWith("recipe-snapshot-") ? null : selectedCookware.id,
+              cookwareName: selectedCookware.name,
+              tareWeightGrams: selectedCookware.weightGrams,
+              scaleWeightGrams,
+            }
+          : null,
+        ingredients,
+      });
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Couldn't save that recipe. Please try again.");
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -532,13 +545,14 @@ export default function RecipeForm({
       </div>
 
       <div className="p-4 shrink-0">
+        {saveError && <p role="alert" className="mb-3 text-sm text-red-400">{saveError}</p>}
         <button
           onClick={submit}
-          disabled={!canSave}
+          disabled={!canSave || isSaving}
           className="w-full py-3.5 rounded-xl bg-accent text-base disabled:opacity-40 font-semibold"
           style={{ color: "#0B1210" }}
         >
-          {editingExisting ? "Save changes" : "Save recipe"}
+          {isSaving ? <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" />Saving…</span> : editingExisting ? "Save changes" : "Save recipe"}
         </button>
       </div>
 
@@ -644,13 +658,10 @@ export default function RecipeForm({
             initialName={ingredients[customFromIndex].food.name}
             prefillFood={ingredients[customFromIndex].food}
             onCancel={() => setCustomFromIndex(null)}
-            onCreated={(food) => {
+            onCreated={async (food) => {
               const index = customFromIndex;
-              createFood.mutate(food, {
-                onSuccess: (created) => {
-                  setIngredients((prev) => prev.map((ing, i) => (i === index ? { ...ing, food: created } : ing)));
-                },
-              });
+              const created = await createFood.mutateAsync(food);
+              setIngredients((prev) => prev.map((ing, i) => (i === index ? { ...ing, food: created } : ing)));
               setCustomFromIndex(null);
               setDetailIndex(null);
             }}

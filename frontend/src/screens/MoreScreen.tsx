@@ -1,5 +1,5 @@
 import TrackingModeCard from "../components/TrackingModeCard";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, Palette, Ruler, CalendarDays, CookingPot, ChevronDown, ChevronRight, AlertTriangle, LogOut, User, Users, Activity, Sparkles, Download, Upload, Database, RefreshCw, ShieldCheck, Share2, Globe2, Smartphone, Footprints, KeyRound } from "lucide-react";
 import { useAuthStatus, useLogout } from "../api/auth";
@@ -57,6 +57,9 @@ export default function MoreScreen() {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [sharedLink, setSharedLink] = useState<"pwa" | "apk" | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const shareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (shareTimer.current) clearTimeout(shareTimer.current); }, []);
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
   let block = 0;
@@ -89,19 +92,22 @@ export default function MoreScreen() {
     const canonicalOrigin = "https://macrodaddy.tail984e80.ts.net";
     const url = kind === "apk" ? `${canonicalOrigin}/api/android/apk` : `${canonicalOrigin}/`;
     const title = kind === "apk" ? "MacroDaddy for Android" : "MacroDaddy";
-    try {
-      if (navigator.share) {
+    setShareError(null);
+    if (navigator.share) {
+      try {
         await navigator.share({ title, text: kind === "apk" ? "Download the MacroDaddy Android app" : "Open MacroDaddy", url });
         return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
       }
+    }
+    try {
       await navigator.clipboard.writeText(url);
+      if (shareTimer.current) clearTimeout(shareTimer.current);
       setSharedLink(kind);
-      window.setTimeout(() => setSharedLink((current) => current === kind ? null : current), 2_000);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      await navigator.clipboard.writeText(url);
-      setSharedLink(kind);
-      window.setTimeout(() => setSharedLink((current) => current === kind ? null : current), 2_000);
+      shareTimer.current = setTimeout(() => setSharedLink(null), 2_000);
+    } catch {
+      setShareError("Couldn't share or copy the link. Please try again.");
     }
   }
 
@@ -113,6 +119,7 @@ export default function MoreScreen() {
       </header>
 
       <main className="px-4 space-y-4 max-w-md mx-auto">
+        {shareError && <p role="alert" className="text-xs text-protein">{shareError}</p>}
         {/* Profile header — same "gradient + radial glow" treatment as
             WizardIllustration, tinted with the app's own accent instead of a
             wizard-specific color, so this reads as an on-brand extension of

@@ -38,8 +38,8 @@ export default function CreateRecipeFromGroupSheet({
           }}
           onCancel={close}
           dragHandlers={dragHandlers}
-          onCreated={(input) => {
-            createRecipe.mutate(
+          onCreated={async (input) => {
+            await createRecipe.mutateAsync(
               {
                 name: input.name,
                 icon: input.icon,
@@ -47,9 +47,9 @@ export default function CreateRecipeFromGroupSheet({
                 totalWeightGrams: input.totalWeightGrams,
                 cookwareCalculation: input.cookwareCalculation,
                 ingredients: input.ingredients.map((i) => ({ foodId: i.food.id, quantityGrams: i.quantityGrams })),
-              },
-              { onSuccess: onCreated }
+              }
             );
+            onCreated();
           }}
         />
       )}

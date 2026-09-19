@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Loader2 } from "lucide-react";
 import BottomSheet from "./BottomSheet";
 import TimeWheelPicker from "./TimeWheelPicker";
 import CalendarJumpSheet from "./CalendarJumpSheet";
@@ -23,6 +24,8 @@ export default function DateTimePickerSheet({
   initialTime,
   onConfirm,
   onClose,
+  isPending = false,
+  error,
 }: {
   mode: "time" | "datetime";
   title: string;
@@ -31,12 +34,15 @@ export default function DateTimePickerSheet({
   initialTime: string;
   onConfirm: (date: string, time: string) => void;
   onClose: () => void;
+  isPending?: boolean;
+  error?: string | null;
 }) {
   const [date, setDate] = useState(initialDate);
   const [time, setTime] = useState(initialTime);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   function confirm() {
+    if (isPending) return;
     onConfirm(date, time);
   }
 
@@ -75,12 +81,14 @@ export default function DateTimePickerSheet({
         </div>
 
         <div className="p-4 pt-0 shrink-0">
+          {error && <p role="alert" className="mb-3 text-sm text-red-400">{error}</p>}
           <button
             onClick={confirm}
-            className="w-full py-3 rounded-md bg-accent text-base font-medium"
+            disabled={isPending}
+            className="w-full py-3 rounded-md bg-accent text-base font-medium disabled:opacity-40"
             style={{ color: "#0B1210" }}
           >
-            {confirmLabel}
+            {isPending ? <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" />Saving…</span> : confirmLabel}
           </button>
         </div>
           </>

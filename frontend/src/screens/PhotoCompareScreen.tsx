@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ReactCompareSlider, ReactCompareSliderImage, ReactCompareSliderHandle } from "react-compare-slider";
 import { ChevronLeft, Columns2, Download, ImageOff, Loader2, Rows3, Sparkles } from "lucide-react";
@@ -20,12 +22,11 @@ function weightLabel(kg: number | null, unit: "kg" | "lb"): string {
   return kg !== null ? `${kgToUnit(kg, unit).toFixed(1)} ${unit}` : `— ${unit}`;
 }
 
-function loadImage(url: string | null): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    if (!url) return resolve(null);
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onerror = () => reject(new Error("One of your photos could not be loaded. Please try again."));
     img.src = url;
   });
 }
@@ -69,8 +70,7 @@ export default function PhotoCompareScreen() {
   const { unit } = useWeightUnit();
 
   const [activePose, setActivePose] = useState<PhotoPose>("front");
-  const [leftDate, setLeftDate] = useState("");
-  const [rightDate, setRightDate] = useState("");
+  const [selections, setSelections] = useState<Partial<Record<PhotoPose, { left: string; right: string }>>>({});
   const [sheetTarget, setSheetTarget] = useState<"left" | "right" | null>(null);
   const [viewMode, setViewMode] = useState<"slider" | "stacked">("slider");
   const [showLayoutPicker, setShowLayoutPicker] = useState(false);
@@ -78,28 +78,16 @@ export default function PhotoCompareScreen() {
   const [exportError, setExportError] = useState("");
 
   const all = photos.data ?? [];
-  const autoSelected = useRef<Set<PhotoPose>>(new Set());
-
-  // Smart default: oldest/newest photo for whichever pose is active, applied
-  // once per pose so a user's manual date pick isn't clobbered by an
-  // unrelated background refetch of the photo list.
-  useEffect(() => {
-    if (!photos.data || autoSelected.current.has(activePose)) return;
-    const forPose = photos.data.filter((p) => p.pose === activePose).sort((a, b) => a.date.localeCompare(b.date));
-    if (forPose.length === 0) return;
-    autoSelected.current.add(activePose);
-    if (forPose.length === 1) {
-      setRightDate(forPose[0].date);
-    } else {
-      setLeftDate(forPose[0].date);
-      setRightDate(forPose[forPose.length - 1].date);
-    }
-  }, [activePose, photos.data]);
-
   const datesForPose = useMemo(
     () => [...new Set(all.filter((p) => p.pose === activePose).map((p) => p.date))].sort((a, b) => b.localeCompare(a)),
     [all, activePose]
   );
+  // Keep each pose's manual pair independently. Derived defaults also recover
+  // when a selected photo was deleted, without ever showing another pose's dates.
+  const selected = selections[activePose];
+  const leftDate = selected && (!selected.left || datesForPose.includes(selected.left))
+    ? selected.left : datesForPose.length > 1 ? datesForPose[datesForPose.length - 1] : "";
+  const rightDate = selected && datesForPose.includes(selected.right) ? selected.right : datesForPose[0] ?? "";
 
   const leftPhoto = all.find((p) => p.pose === activePose && p.date === leftDate) ?? null;
   const rightPhoto = all.find((p) => p.pose === activePose && p.date === rightDate) ?? null;
@@ -120,18 +108,21 @@ export default function PhotoCompareScreen() {
     // calls its animated `close()` right after this, so the dismissal is
     // driven by the sheet itself (giving it a chance to slide down) rather
     // than an instant unmount racing ahead of that animation.
-    if (sheetTarget === "left") setLeftDate(date);
-    else if (sheetTarget === "right") setRightDate(date);
+    if (!sheetTarget) return;
+    setSelections((current) => ({
+      ...current,
+      [activePose]: { left: leftDate, right: rightDate, [sheetTarget]: date },
+    }));
   }
 
   async function handleExport(layout: "vertical" | "horizontal") {
-    if (isExporting) return;
+    if (isExporting || !leftPhoto || !rightPhoto) return;
     setIsExporting(true);
     setExportError("");
     try {
       const [leftImage, rightImage] = await Promise.all([
-        loadImage(leftPhoto ? `/api/photos/${leftPhoto.id}/file` : null),
-        loadImage(rightPhoto ? `/api/photos/${rightPhoto.id}/file` : null),
+        loadImage(`/api/photos/${leftPhoto.id}/file`),
+        loadImage(`/api/photos/${rightPhoto.id}/file`),
       ]);
 
       const bgVar = getComputedStyle(document.documentElement).getPropertyValue("--color-bg").trim();
@@ -141,7 +132,8 @@ export default function PhotoCompareScreen() {
       // weights, or delta pill. A thin gap in the page background is the
       // only thing separating "before" from "after".
       const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d")!;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Could not prepare the collage. Please try again.");
       const photoW = 1080;
       const photoH = Math.round(photoW * (4 / 3));
       const gap = 6;
@@ -166,11 +158,14 @@ export default function PhotoCompareScreen() {
       downloadBlob(blob, `macrodaddy-${activePose}-progress.png`);
     } catch (err) {
       console.error("Progress collage export failed:", err);
-      setExportError("Could not export progress collage.");
+      setExportError(err instanceof Error ? err.message : "Could not export progress collage.");
     } finally {
       setIsExporting(false);
     }
   }
+
+  if (photos.isLoading) return <AppLoading fullScreen label="Loading progress photos…" />;
+  if (!photos.data) return <ScreenErrorState fullScreen title="Couldn't load your photos" onRetry={() => void photos.refetch()} onBack={() => navigate(-1)} />;
 
   return (
     <div className="min-h-dvh" style={{ paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))" }}>
@@ -188,7 +183,7 @@ export default function PhotoCompareScreen() {
         </button>
         <button
           onClick={() => setShowLayoutPicker(true)}
-          disabled={isExporting}
+          disabled={isExporting || !leftPhoto || !rightPhoto}
           aria-label="Save progress collage"
           className="p-1.5 rounded-md border border-line text-muted disabled:opacity-40"
         >
@@ -204,6 +199,7 @@ export default function PhotoCompareScreen() {
         {PHOTO_POSES.map((pose) => (
           <button
             key={pose}
+            aria-pressed={activePose === pose}
             onClick={() => setActivePose(pose)}
             className={`min-h-9 px-2 text-xs leading-tight rounded-full border ${
               activePose === pose ? "border-accent text-accent" : "border-line text-muted"
@@ -228,7 +224,7 @@ export default function PhotoCompareScreen() {
           </button>
         </div>
 
-        {exportError && <p className="text-xs text-protein">{exportError}</p>}
+        {exportError && <p role="alert" className="text-xs text-protein">{exportError}</p>}
 
         {viewMode === "slider" ? (
           <div data-no-rubber-band className="relative aspect-[3/4] w-full rounded-md overflow-hidden bg-dashboardCard border border-line">

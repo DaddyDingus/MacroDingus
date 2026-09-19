@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useParams, useNavigate } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { useDayLog, useLogsHistory, type DayHistory } from "../api/logs";
@@ -25,7 +27,7 @@ function windowComposition(history: Map<string, DayHistory>, date: string, days:
   let protein = 0, fat = 0, carbs = 0, calories = 0;
   for (let i = 0; i < days; i++) {
     const row = history.get(addDays(date, -i));
-    if (!row) continue;
+    if (!row?.logged || (days > 1 && row.incomplete)) continue;
     protein += row.protein;
     fat += row.fat;
     carbs += row.carbs;
@@ -67,6 +69,10 @@ export default function MacrosDayDetailScreen() {
   ];
 
   const targets = targetsForDate(programs.data ?? [], viewDate);
+
+  const requiredQueries = [fullHistory, programs, dayLog];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your daily macros…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your daily macros" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">

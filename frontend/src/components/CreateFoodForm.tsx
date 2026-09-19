@@ -157,7 +157,7 @@ export default function CreateFoodForm({
   // would silently overwrite the original food instead of creating a new one.
   prefillFood?: Food;
   onCancel: () => void;
-  onCreated: (food: CreateFoodInput) => void;
+  onCreated: (food: CreateFoodInput) => void | Promise<unknown>;
 }) {
   // Local, not the global preference: the in-form toggle below just changes
   // which unit the Calories field is typed/read in, so switching it here
@@ -219,6 +219,9 @@ export default function CreateFoodForm({
   const scanLabel = useScanNutritionLabel();
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanSuccess, setScanSuccess] = useState(false);
+  const savingRef = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Only ever overwrites fields the scan actually returned a value for (see
   // LabelScanResult — null means "couldn't read this," not zero), so a
@@ -287,8 +290,11 @@ export default function CreateFoodForm({
     setEnergyUnit(next);
   }
 
-  function submit() {
-    if (!canSave) return;
+  async function submit() {
+    if (!canSave || savingRef.current || scanLabel.isPending) return;
+    savingRef.current = true;
+    setIsSaving(true);
+    setSaveError(null);
 
     const micros: Record<string, number> = {};
     for (const group of MICRO_FIELD_GROUPS) {
@@ -298,31 +304,38 @@ export default function CreateFoodForm({
       }
     }
 
-    onCreated({
-      name: name.trim(),
-      icon,
-      brand: brand.trim() || undefined,
-      barcode,
-      servingSizeGrams: num(servingSizeGrams),
-      servingName: servingSizeGrams.trim() ? servingName.trim() || "serving" : undefined,
-      measures: measures
-        .filter((measure) => measure.name.trim() && measure.grams.trim() && Number(measure.grams) > 0)
-        .map((measure) => ({ name: measure.name.trim(), grams: Number(measure.grams) })),
-      caloriesPer100g: unitToKcal(Number(calories), energyUnit),
-      proteinPer100g: Number(protein),
-      carbsPer100g: Number(carbs),
-      fatPer100g: Number(fat),
-      fiberPer100g: num(fiber),
-      sugarPer100g: num(sugar),
-      sodiumMgPer100g: num(sodiumMg),
-      saturatedFatPer100g: num(fatSubtypes.saturatedFatPer100g ?? ""),
-      monounsaturatedFatPer100g: num(fatSubtypes.monounsaturatedFatPer100g ?? ""),
-      polyunsaturatedFatPer100g: num(fatSubtypes.polyunsaturatedFatPer100g ?? ""),
-      transFatPer100g: num(fatSubtypes.transFatPer100g ?? ""),
-      omega3Per100g: num(fatSubtypes.omega3Per100g ?? ""),
-      omega6Per100g: num(fatSubtypes.omega6Per100g ?? ""),
-      micros: Object.keys(micros).length > 0 ? micros : undefined,
-    });
+    try {
+      await onCreated({
+        name: name.trim(),
+        icon,
+        brand: brand.trim() || undefined,
+        barcode,
+        servingSizeGrams: num(servingSizeGrams),
+        servingName: servingSizeGrams.trim() ? servingName.trim() || "serving" : undefined,
+        measures: measures
+          .filter((measure) => measure.name.trim() && measure.grams.trim() && Number(measure.grams) > 0)
+          .map((measure) => ({ name: measure.name.trim(), grams: Number(measure.grams) })),
+        caloriesPer100g: unitToKcal(Number(calories), energyUnit),
+        proteinPer100g: Number(protein),
+        carbsPer100g: Number(carbs),
+        fatPer100g: Number(fat),
+        fiberPer100g: num(fiber),
+        sugarPer100g: num(sugar),
+        sodiumMgPer100g: num(sodiumMg),
+        saturatedFatPer100g: num(fatSubtypes.saturatedFatPer100g ?? ""),
+        monounsaturatedFatPer100g: num(fatSubtypes.monounsaturatedFatPer100g ?? ""),
+        polyunsaturatedFatPer100g: num(fatSubtypes.polyunsaturatedFatPer100g ?? ""),
+        transFatPer100g: num(fatSubtypes.transFatPer100g ?? ""),
+        omega3Per100g: num(fatSubtypes.omega3Per100g ?? ""),
+        omega6Per100g: num(fatSubtypes.omega6Per100g ?? ""),
+        micros: Object.keys(micros).length > 0 ? micros : undefined,
+      });
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Couldn't save that food. Please try again.");
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -592,13 +605,14 @@ export default function CreateFoodForm({
       </div>
 
       <div className="p-4 shrink-0">
+        {saveError && <p role="alert" className="mb-3 text-sm text-red-400">{saveError}</p>}
         <button
           onClick={submit}
-          disabled={!canSave}
+          disabled={!canSave || isSaving || scanLabel.isPending}
           className="w-full py-3 rounded-md bg-accent text-base disabled:opacity-40 font-medium"
           style={{ color: "#0B1210" }}
         >
-          Save food
+          {isSaving ? <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" aria-hidden="true" />Saving…</span> : "Save food"}
         </button>
       </div>
 

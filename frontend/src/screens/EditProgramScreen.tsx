@@ -1,8 +1,10 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, Lock, Unlock } from "lucide-react";
 import { useCoachStatus } from "../api/coach";
-import { usePrograms, useUpdateProgramDays, useRegenerateProgram, type Program } from "../api/programs";
+import { useUpdateProgramDays, useRegenerateProgram, type Program } from "../api/programs";
 import WeeklyProgramGrid from "../components/WeeklyProgramGrid";
 import DecimalInput from "../components/DecimalInput";
 
@@ -42,7 +44,6 @@ function resolveMacros(edit: DayEdit, trendWeightKg: number) {
 export default function EditProgramScreen() {
   const navigate = useNavigate();
   const status = useCoachStatus();
-  const programs = usePrograms();
   const updateDays = useUpdateProgramDays();
   const regenerate = useRegenerateProgram();
 
@@ -72,13 +73,19 @@ export default function EditProgramScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProgram, trendWeightKg]);
 
-  if (status.isLoading || programs.isLoading || !activeProgram || trendWeightKg === null || !edits) {
+  if (status.isLoading) return <AppLoading fullScreen label="Loading your program…" />;
+  if (!status.data) return <ScreenErrorState fullScreen title="Couldn't load your program" retrying={status.isFetching} onRetry={() => void status.refetch()} onBack={() => navigate("/strategy")} />;
+  if (!activeProgram || trendWeightKg === null) {
     return (
-      <div className="min-h-dvh flex items-center justify-center">
-        <p className="text-sm text-muted">{activeProgram ? "Loading…" : "No active program to edit."}</p>
+      <div className="min-h-[70dvh] flex flex-col items-center justify-center px-6 text-center">
+        <p className="text-sm text-muted">{!activeProgram ? "No active program to edit." : "Log a weigh-in to edit your protein and calorie targets."}</p>
+        <button onClick={() => navigate(!activeProgram ? "/strategy" : "/weight")} className="mt-5 min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-black active:opacity-75">
+          {!activeProgram ? "Back to Strategy" : "Go to Weight"}
+        </button>
       </div>
     );
   }
+  if (!edits) return <AppLoading fullScreen label="Preparing your program…" />;
 
   // Rebound to freshly-narrowed consts — TS's control-flow narrowing from
   // the guard above doesn't carry into the function declarations below.
@@ -135,13 +142,13 @@ export default function EditProgramScreen() {
   }
 
   function handleDone() {
-    if (!edits) return;
+    if (!edits || updateDays.isPending || regenerate.isPending) return;
     const days = Object.entries(edits).map(([dow, edit]) => ({ dayOfWeek: Number(dow), ...resolveMacros(edit, weightKg) }));
     updateDays.mutate({ id: program.id, days }, { onSuccess: () => navigate("/strategy") });
   }
 
   function handleResetAll() {
-    if (program.style !== "coached") return;
+    if (program.style !== "coached" || regenerate.isPending || updateDays.isPending) return;
     regenerate.mutate(program.id, {
       onSuccess: (data) => {
         const next: Record<number, DayEdit> = {};
@@ -196,7 +203,7 @@ export default function EditProgramScreen() {
             {activeProgram.style === "coached" && (
               <button
                 onClick={handleResetAll}
-                disabled={regenerate.isPending}
+                disabled={updateDays.isPending || regenerate.isPending}
                 className="text-xs px-3 py-1.5 rounded-full border border-line text-muted disabled:opacity-50"
               >
                 {regenerate.isPending ? "Resetting…" : "Reset All Days"}
@@ -311,9 +318,10 @@ export default function EditProgramScreen() {
           </p>
         </div>
 
+        {(updateDays.error || regenerate.error) && <p role="alert" className="text-xs text-protein">{(updateDays.error ?? regenerate.error)?.message ?? "Could not save your program. Please try again."}</p>}
         <button
           onClick={handleDone}
-          disabled={updateDays.isPending}
+          disabled={updateDays.isPending || regenerate.isPending}
           className="w-full py-3.5 rounded-full text-sm font-semibold disabled:opacity-50"
           style={{ background: "#ECEDEE", color: "#0B1210" }}
         >

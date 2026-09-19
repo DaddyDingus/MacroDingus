@@ -1,5 +1,7 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useCoachStatus } from "../api/coach";
 import WizardShell from "../components/WizardShell";
 import WeeklyProgramGrid from "../components/WeeklyProgramGrid";
@@ -25,11 +27,11 @@ export default function ProgramReviewScreen() {
   }, []); // This route mounts after a full navigation; one forced refetch is sufficient.
 
   if (status.isLoading || !fresh) {
-    return (
-      <div className="min-h-dvh flex items-center justify-center">
-        <p className="text-sm text-muted">Loading…</p>
-      </div>
-    );
+    return <AppLoading fullScreen label="Loading your plan…" />;
+  }
+
+  if (!status.data) {
+    return <ScreenErrorState fullScreen title="Couldn't load your plan" retrying={status.isFetching} onRetry={() => void status.refetch()} onBack={() => navigate("/strategy")} />;
   }
 
   const activeProgram = status.data?.activeProgram ?? null;
@@ -39,8 +41,7 @@ export default function ProgramReviewScreen() {
   // Nothing to review (e.g. reached directly with no active program) — same
   // destination editing the goal would have sent you to anyway.
   if (!activeProgram) {
-    navigate(newProgramHref, { replace: true });
-    return null;
+    return <Navigate to={newProgramHref} replace />;
   }
 
   return (

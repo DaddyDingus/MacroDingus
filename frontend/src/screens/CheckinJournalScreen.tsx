@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useCheckinHistory } from "../api/coach";
 import { useWeightUnit, kgToUnit } from "../lib/weightUnit";
 import { kcalToUnit, energyUnitLabel, useEnergyUnit } from "../lib/energyUnit";
@@ -26,7 +28,7 @@ export default function CheckinJournalScreen() {
       </header>
 
       <main className="px-4 max-w-md mx-auto space-y-3">
-        {checkinsDesc.length === 0 ? (
+        {checkinHistory.isLoading ? <AppLoading label="Loading your check-ins…" /> : !checkinHistory.data ? <ScreenErrorState title="Couldn't load your check-ins" onRetry={() => void checkinHistory.refetch()} /> : checkinsDesc.length === 0 ? (
           <div className="border border-line bg-surface rounded-2xl p-4">
             <p className="text-sm text-muted">No check-ins yet.</p>
           </div>

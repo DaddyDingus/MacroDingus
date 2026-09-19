@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Scale, UtensilsCrossed } from "lucide-react";
@@ -33,6 +35,7 @@ export default function TrackingModeScreen() {
   const loading = status.isLoading || tracking.isLoading;
   const error = change.error ?? status.error ?? tracking.error;
   async function commit() {
+    if (change.isPending || !status.data || !tracking.data) return;
     if (!paused) {
       await change.mutateAsync({ mode: "weight_only" });
       navigate("/");
@@ -53,7 +56,7 @@ export default function TrackingModeScreen() {
         <h1 className="text-lg font-medium text-center">Tracking mode</h1>
       </header>
       <main className="px-4 max-w-md mx-auto space-y-3">
-        {loading ? <p className="text-xs text-muted">Loading tracking preferences…</p> : <>
+        {loading ? <AppLoading label="Loading tracking preferences…" /> : !status.data || !tracking.data ? <ScreenErrorState title="Couldn't load tracking preferences" onRetry={() => { void status.refetch(); void tracking.refetch(); }} /> : <>
           <section className="rounded-2xl border border-line bg-surface overflow-hidden">
             <div className="px-4 py-2.5 flex items-center gap-2 border-b border-line">
               {paused ? <Scale size={15} className="text-muted shrink-0" /> : <UtensilsCrossed size={15} className="text-muted shrink-0" />}

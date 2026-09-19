@@ -1,4 +1,6 @@
-import { useState } from "react";
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
+import { useEffect, useRef, useState } from "react";
 import { ChefHat, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
 import { useCreateIntegrationToken, useIntegrationTokens, useRevokeIntegrationToken } from "../api/integrations";
 
@@ -20,13 +22,23 @@ export default function IntegrationsScreen() {
   const revoke = useRevokeIntegrationToken();
   const [name, setName] = useState("DaddysRecipes");
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const [revealedTokenId, setRevealedTokenId] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState("");
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
   const [copied, setCopied] = useState(false);
 
   async function copyToken() {
     if (!revealedToken) return;
-    await navigator.clipboard.writeText(revealedToken);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2_000);
+    setCopyError("");
+    try {
+      await navigator.clipboard.writeText(revealedToken);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      setCopied(true);
+      copyTimer.current = setTimeout(() => setCopied(false), 2_000);
+    } catch {
+      setCopyError("Couldn't copy automatically. Press and hold the token to copy it.");
+    }
   }
 
   const list = tokens.data?.tokens ?? [];
@@ -63,6 +75,8 @@ export default function IntegrationsScreen() {
             <div className="flex gap-2">
               <input
                 type="text"
+                aria-label="Connection name"
+                maxLength={60}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="What is this for?"
@@ -71,7 +85,12 @@ export default function IntegrationsScreen() {
               <button
                 type="button"
                 disabled={!name.trim() || create.isPending}
-                onClick={() => create.mutate(name.trim(), { onSuccess: (result) => setRevealedToken(result.token) })}
+                onClick={() => create.mutate(name.trim(), { onSuccess: (result) => {
+                  setRevealedToken(result.token);
+                  setRevealedTokenId(result.id);
+                  setCopied(false);
+                  setCopyError("");
+                } })}
                 className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-black active:opacity-80 disabled:opacity-40"
               >
                 {create.isPending ? "Creating…" : "Create"}
@@ -113,7 +132,9 @@ export default function IntegrationsScreen() {
               <button
                 type="button"
                 aria-label={`Revoke ${token.name}`}
-                onClick={() => revoke.mutate(token.id)}
+                disabled={revoke.isPending} onClick={() => revoke.mutate(token.id, { onSuccess: () => {
+                  if (token.id === revealedTokenId) { setRevealedToken(null); setRevealedTokenId(null); }
+                } })}
                 className="p-2 text-protein active:opacity-70"
               >
                 <Trash2 size={16} />
@@ -121,16 +142,18 @@ export default function IntegrationsScreen() {
             </div>
           ))}
 
-          {list.length === 0 && (
+          {tokens.isLoading ? <AppLoading label="Loading connections…" /> : !tokens.data ? <ScreenErrorState title="Couldn't load connections" retrying={tokens.isFetching} onRetry={() => void tokens.refetch()} /> : list.length === 0 && (
             <p className="px-4 py-6 text-center text-xs text-muted border-t border-line/60">
               No tokens yet.
             </p>
           )}
         </section>
 
+        {revoke.error && <p role="alert" className="text-xs text-protein">{revoke.error.message}</p>}
+        {copyError && <p role="alert" className="text-xs text-protein">{copyError}</p>}
         <p className="px-1 text-[11px] text-muted leading-relaxed">
-          A token can create food entries and log them to your diary. It cannot read your data, change
-          your goals, or create another token. Revoke one here and it stops working immediately.
+          A token can search foods and log recipe servings to your diary. It cannot change
+          your goals or create another token. Revoke one here and it stops working immediately.
         </p>
       </main>
     </div>

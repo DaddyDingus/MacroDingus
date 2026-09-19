@@ -18,6 +18,8 @@ import CarryForwardSheet from "../components/CarryForwardSheet";
 import CalendarJumpSheet from "../components/CalendarJumpSheet";
 import LogActionBar, { type LogSelection } from "../components/LogActionBar";
 import ConfirmDeleteSheet from "../components/ConfirmDeleteSheet";
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useHideShortcutsBar } from "../lib/navVisibility";
 import { staggerStyle } from "../lib/stagger";
 import { useAnnounceViewedDate } from "../lib/viewedDate";
@@ -76,6 +78,8 @@ export default function TodayScreen() {
   const [pendingDeleteEntry, setPendingDeleteEntry] = useState<LogEntry | null>(null);
   const loggedDates = useLoggedDates(calendarOpen);
   const [selection, setSelection] = useState<LogSelection | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const movingRef = useRef(false);
   // ShortcutsBar takes its same fixed slot above BottomNav for LogActionBar
   // while a selection is active — see useHideShortcutsBar's own comment for
   // why this goes through context now rather than just not rendering it.
@@ -94,6 +98,13 @@ export default function TodayScreen() {
     const timer = window.setTimeout(() => setDisplaySelection(null), SELECTION_BAR_EXIT_MS);
     return () => window.clearTimeout(timer);
   }, [selection]);
+
+  function changeDate(next: string) {
+    setSelection(null);
+    setDisplaySelection(null);
+    setActionError(null);
+    setDate(next);
+  }
 
   function openEdit(entry: LogEntry) {
     setEditingEntry(entry);
@@ -155,10 +166,15 @@ export default function TodayScreen() {
   // shared timestamp, merging them into that group.
   const moveSelectedInto = useCallback((targetGroupEntries: LogEntry[]) => {
     const current = selectionRef.current;
-    if (!current) return;
+    if (!current || movingRef.current) return;
+    movingRef.current = true;
+    setActionError(null);
     const ids = current.map((e) => e.id);
-    moveEntries.mutate({ ids, loggedAt: targetGroupEntries[0].loggedAt });
-    setSelection(null);
+    moveEntries.mutate({ ids, loggedAt: targetGroupEntries[0].loggedAt }, {
+      onSuccess: () => setSelection(null),
+      onError: () => setActionError("Couldn't move these foods. Your selection is still here; please try again."),
+      onSettled: () => { movingRef.current = false; },
+    });
   }, [moveEntries]);
 
   const entries = dayLog.data?.entries ?? [];
@@ -234,7 +250,7 @@ export default function TodayScreen() {
             
             <div className="justify-self-center flex items-center justify-between w-48">
               <button
-                onClick={() => setDate((d) => addDays(d, -1))}
+                onClick={() => changeDate(addDays(date, -1))}
                 className="text-white/60 active:text-white p-1 flex items-center shrink-0"
                 aria-label="Previous day"
               >
@@ -244,7 +260,7 @@ export default function TodayScreen() {
                 <span className="text-sm font-medium text-white truncate block">{formatDayLabel(date)}</span>
               </button>
               <button
-                onClick={() => setDate((d) => addDays(d, 1))}
+                onClick={() => changeDate(addDays(date, 1))}
                 className="text-white/60 active:text-white p-1 flex items-center shrink-0"
                 aria-label="Next day"
               >
@@ -286,6 +302,13 @@ export default function TodayScreen() {
           header's own height on top of that. */}
       <div data-rubber-band-surface className="pb-40 bg-dashboardBg">
       <main className="pl-4 pr-2 pt-3 max-w-md mx-auto">
+        {actionError && (
+          <div role="alert" className="mb-3 flex items-start gap-3 rounded-xl border border-protein/25 bg-protein/10 px-3 py-2.5">
+            <p className="flex-1 text-xs leading-relaxed text-protein">{actionError}</p>
+            <button onClick={() => setActionError(null)} className="min-h-8 text-xs text-ink">Dismiss</button>
+          </div>
+        )}
+        {moveEntries.isPending && <AppLoading compact label="Moving foods…" />}
         {dayLog.data?.incomplete && (
           <div className="mb-3 rounded-xl border border-fat/30 bg-fat/10 px-3 py-2.5">
             <p className="text-xs font-medium text-fat">Incomplete food log</p>
@@ -306,7 +329,11 @@ export default function TodayScreen() {
             {planNoteForDate(eventPlans.data, date)}
           </p>
         )}
-        {groups.length === 0 ? (
+        {dayLog.isPending ? (
+          <AppLoading label="Loading your food log…" />
+        ) : dayLog.isError && !dayLog.data ? (
+          <ScreenErrorState title="Couldn't load this day's food" onRetry={() => { void dayLog.refetch(); }} retrying={dayLog.isFetching} />
+        ) : groups.length === 0 ? (
           <p className="text-sm text-muted text-center py-16">Nothing logged yet.</p>
         ) : (
           <div className="relative">
@@ -364,8 +391,14 @@ export default function TodayScreen() {
           onCopyDay={() => setCopyOpen(true)}
           onClearDay={() => setConfirmClearDay(true)}
           onCarryForward={() => setCarryForwardOpen(true)}
-          onRemoveAdjustment={() => removeAdjustment.mutate()}
-          onToggleIncomplete={() => setDayIncomplete.mutate(!(dayLog.data?.incomplete ?? false))}
+          onRemoveAdjustment={() => {
+            setActionError(null);
+            removeAdjustment.mutate(undefined, { onError: () => setActionError("Couldn't remove the carried-forward macros. Please try again.") });
+          }}
+          onToggleIncomplete={() => {
+            setActionError(null);
+            setDayIncomplete.mutate(!(dayLog.data?.incomplete ?? false), { onError: () => setActionError("Couldn't update this day's coaching status. Please try again.") });
+          }}
           onClose={() => setMenuOpen(false)}
         />
       )}
@@ -385,8 +418,9 @@ export default function TodayScreen() {
               { onSuccess: () => setConfirmClearDay(false) }
             )
           }
-          onClose={() => setConfirmClearDay(false)}
+          onClose={() => { setConfirmClearDay(false); deleteEntries.reset(); }}
           isPending={deleteEntries.isPending}
+          error={deleteEntries.error?.message}
         />
       )}
 
@@ -394,7 +428,7 @@ export default function TodayScreen() {
         <CalendarJumpSheet
           selectedDate={date}
           markedDates={loggedDates.data?.dates ?? []}
-          onSelect={setDate}
+          onSelect={changeDate}
           onClose={() => setCalendarOpen(false)}
           allowFuture
         />
@@ -418,8 +452,9 @@ export default function TodayScreen() {
           message={`Remove ${pendingDeleteEntry.food.name} from this day's log? This can't be undone.`}
           confirmLabel="Delete Food"
           onConfirm={() => deleteLog.mutate(pendingDeleteEntry.id, { onSuccess: () => setPendingDeleteEntry(null) })}
-          onClose={() => setPendingDeleteEntry(null)}
+          onClose={() => { setPendingDeleteEntry(null); deleteLog.reset(); }}
           isPending={deleteLog.isPending}
+          error={deleteLog.error?.message}
         />
       )}
     </div>

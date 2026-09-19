@@ -88,6 +88,7 @@ export default function OnboardingFlow() {
         <p className="text-xs text-muted mb-4">
           This feeds your expenditure estimate until you've logged enough data for it to work from your real numbers.
         </p>
+        {saveProfile.error && <p role="alert" className="mb-4 text-xs text-protein">{saveProfile.error.message}</p>}
         <BasicProfileForm
           saving={saveProfile.isPending}
           onSave={(input) => saveProfile.mutate(input, { onSuccess: () => setStep("weight") })}
@@ -106,7 +107,7 @@ export default function OnboardingFlow() {
           <button
             onClick={() => {
               setStep("skipping");
-              completeOnboarding.mutate();
+              completeOnboarding.mutate(undefined, { onError: () => setStep("weight") });
             }}
             disabled={step === "skipping"}
             className="w-full py-3.5 rounded-full text-sm font-semibold text-muted bg-surface-raised disabled:opacity-40"
@@ -120,6 +121,11 @@ export default function OnboardingFlow() {
           Logging a weigh-in now gives your calorie targets a real starting point instead of just an estimate — but
           you can skip this and log one later. You'll set up your goal once you have.
         </p>
+        {completeOnboarding.error && <p role="alert" className="mb-4 text-xs text-protein">{completeOnboarding.error.message}</p>}
+        {step === "skipping" && status.isError && <div className="mb-4 text-center">
+          <p role="alert" className="text-xs text-protein">Your setup was saved. Reconnect to finish opening your dashboard.</p>
+          <button onClick={() => void status.refetch()} className="mt-2 min-h-11 px-4 text-sm text-accent">Try again</button>
+        </div>}
         <LogWeightInline autoFocus onLogged={() => navigate("/strategy/new-goal", { replace: true })} />
       </WizardShell>
     );

@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useMemo, useState } from "react";
 import { useWeightTrend, useWeights } from "../api/weights";
 import { formatDayLabel, dayIndex, addDays, localDateString } from "../lib/date";
@@ -149,6 +151,10 @@ export default function WeightDetailScreen() {
   // mount the same way; incremented inline below rather than tracked via
   // state since it only needs to number cards in render order once.
   let block = 0;
+
+  const requiredQueries = [trend, allWeighIns];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your weight history…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your weight history" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">

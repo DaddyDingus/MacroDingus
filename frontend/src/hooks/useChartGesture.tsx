@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { dayIndex, dateFromDayIndex, localDateString } from "../lib/date";
 import { CHART_HEIGHT, CHART_HEIGHT_EXPANDED, CHART_MARGIN, Y_AXIS_WIDTH } from "../lib/chartLayout";
+import { useReducedMotion } from "../lib/useReducedMotion";
 
 // A 3-day window is illegible on a stepped/daily chart — floor how far a
 // pinch can zoom in before it stops being useful. Shared across every chart
@@ -65,6 +66,7 @@ export function useChartGesture({
   onViewChange?: (start: string, end: string) => void;
 }): ChartGesture {
   const todayTs = useMemo(() => dayIndex(localDateString()), []);
+  const reducedMotion = useReducedMotion();
 
   // useState's lazy initializer (not useMemo) so this object is only ever
   // built once, on mount — panning into empty space before real data just
@@ -131,6 +133,17 @@ export function useChartGesture({
   // animating through it.
   const animateToView = useCallback((target: WindowRange) => {
     if (presetAnimId.current != null) cancelAnimationFrame(presetAnimId.current);
+    // A just-finished pan may still have a render queued. It must not write
+    // its old range over the newly chosen preset on the next frame.
+    if (rafId.current != null) cancelAnimationFrame(rafId.current);
+    rafId.current = null;
+    pendingView.current = null;
+    if (reducedMotion) {
+      presetAnimId.current = null;
+      viewRef.current = target;
+      setView(target);
+      return;
+    }
     const from = { ...viewRef.current };
     const startTime = performance.now();
     const duration = 350;
@@ -150,7 +163,7 @@ export function useChartGesture({
       }
     };
     presetAnimId.current = requestAnimationFrame(step);
-  }, []);
+  }, [reducedMotion]);
 
   useEffect(() => {
     onViewChange?.(dateFromDayIndex(view.start), dateFromDayIndex(view.end));
@@ -188,6 +201,7 @@ export function useChartGesture({
   }
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== "touch" && e.button !== 0) return;
     // A real touch always wins over an in-flight preset tween — otherwise
     // the two would fight over `view` every frame until the tween's 350ms
     // ran out.
@@ -205,6 +219,10 @@ export function useChartGesture({
       panGesture.current = null;
       pinchGesture.current = null;
     }
+    // Keep a pinch owned by its original pair. Tracking a third finger and
+    // then lifting it used to clear the pinch while two fingers remained,
+    // leaving both of them unable to move the chart.
+    if (pointers.current.size >= 2) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -271,7 +289,7 @@ export function useChartGesture({
   }
 
   function finishPointer(e: ReactPointerEvent<HTMLDivElement>, releaseCapture: boolean) {
-    pointers.current.delete(e.pointerId);
+    if (!pointers.current.delete(e.pointerId)) return;
     if (releaseCapture) {
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);

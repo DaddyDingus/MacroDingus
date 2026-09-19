@@ -2,6 +2,57 @@ import { useEffect, useRef, useState } from "react";
 import BottomSheet from "./BottomSheet";
 import DecimalKeypad from "./DecimalKeypad";
 
+// Shared by the sheet keypad and the docked Quick Add keypad.
+export function afterNativeKeyboardCloses(onReady: () => void): () => void {
+  const active = document.activeElement;
+  const ownsNativeKeyboard = active instanceof HTMLInputElement
+    || active instanceof HTMLTextAreaElement
+    || (active instanceof HTMLElement && active.isContentEditable);
+
+  if (!ownsNativeKeyboard) {
+    onReady();
+    return () => {};
+  }
+
+  // A button tap does not reliably dismiss Android's IME from the text
+  // input that was focused immediately beforehand. Opening this keypad at
+  // the same time then nests a BottomSheet inside a visual viewport which
+  // is still shortened by the native keyboard: the parent dims, while the
+  // value display and most keys stay hidden behind the IME. Blur first and
+  // wait for the viewport's keyboard-close animation to settle before
+  // mounting the custom keypad.
+  const startedAt = performance.now();
+  const viewport = window.visualViewport;
+  let settleTimer = 0;
+  let fallbackTimer = 0;
+
+  function cleanup() {
+    window.clearTimeout(settleTimer);
+    window.clearTimeout(fallbackTimer);
+    viewport?.removeEventListener("resize", scheduleAfterSettle);
+  }
+
+  function finish() {
+    cleanup();
+    onReady();
+  }
+
+  function scheduleAfterSettle() {
+    window.clearTimeout(settleTimer);
+    const elapsed = performance.now() - startedAt;
+    settleTimer = window.setTimeout(finish, Math.max(90, 220 - elapsed));
+  }
+
+  viewport?.addEventListener("resize", scheduleAfterSettle);
+  // Hardware keyboards and browsers without VisualViewport produce no
+  // resize event; this remains a short bounded handoff in that case.
+  fallbackTimer = window.setTimeout(finish, 420);
+  active.blur();
+  scheduleAfterSettle();
+  return cleanup;
+}
+
+
 // Input-shaped trigger for the shared on-page decimal keypad. Numeric values
 // stay as strings while being edited so trailing decimal points and an empty
 // value behave exactly like a native input without invoking the phone keyboard.
@@ -43,54 +94,8 @@ export default function DecimalInput({
 
   function openKeypad() {
     if (disabled) return;
-    const active = document.activeElement;
-    const ownsNativeKeyboard = active instanceof HTMLInputElement
-      || active instanceof HTMLTextAreaElement
-      || (active instanceof HTMLElement && active.isContentEditable);
-
-    if (!ownsNativeKeyboard) {
-      showKeypad();
-      return;
-    }
-
-    // A button tap does not reliably dismiss Android's IME from the text
-    // input that was focused immediately beforehand. Opening this keypad at
-    // the same time then nests a BottomSheet inside a visual viewport which
-    // is still shortened by the native keyboard: the parent dims, while the
-    // value display and most keys stay hidden behind the IME. Blur first and
-    // wait for the viewport's keyboard-close animation to settle before
-    // mounting the custom keypad.
-    const startedAt = performance.now();
-    const viewport = window.visualViewport;
-    let settleTimer = 0;
-    let fallbackTimer = 0;
-
-    function cleanup() {
-      window.clearTimeout(settleTimer);
-      window.clearTimeout(fallbackTimer);
-      viewport?.removeEventListener("resize", scheduleAfterSettle);
-    }
-
-    function finish() {
-      cleanup();
-      pendingOpenCleanupRef.current = null;
-      setAllSelected(Boolean(value));
-      setOpen(true);
-    }
-
-    function scheduleAfterSettle() {
-      window.clearTimeout(settleTimer);
-      const elapsed = performance.now() - startedAt;
-      settleTimer = window.setTimeout(finish, Math.max(90, 220 - elapsed));
-    }
-
-    pendingOpenCleanupRef.current = cleanup;
-    viewport?.addEventListener("resize", scheduleAfterSettle);
-    // Hardware keyboards and browsers without VisualViewport produce no
-    // resize event; this remains a short bounded handoff in that case.
-    fallbackTimer = window.setTimeout(finish, 420);
-    active.blur();
-    scheduleAfterSettle();
+    pendingOpenCleanupRef.current?.();
+    pendingOpenCleanupRef.current = afterNativeKeyboardCloses(showKeypad);
   }
 
   function tapDigit(digit: string) {

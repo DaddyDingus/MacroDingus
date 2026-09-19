@@ -3,6 +3,8 @@ import { useRecipeDetail, useUpdateRecipe, useDeleteRecipe } from "../api/recipe
 import RecipeForm from "./RecipeForm";
 import BottomSheet from "./BottomSheet";
 import ConfirmDeleteSheet from "./ConfirmDeleteSheet";
+import AppLoading from "./AppLoading";
+import ScreenErrorState from "./ScreenErrorState";
 
 export default function RecipeEditSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const detail = useRecipeDetail(id);
@@ -19,7 +21,8 @@ export default function RecipeEditSheet({ id, onClose }: { id: string; onClose: 
       >
         {(dragHandlers, close) => (
           <>
-            {detail.isLoading && <p className="p-4 text-sm text-muted">Loading…</p>}
+            {detail.isLoading && <AppLoading label="Opening recipe…" compact />}
+            {detail.isError && !detail.data && <ScreenErrorState title="Couldn't open this recipe" onRetry={() => void detail.refetch()} onBack={close} />}
             {detail.data && (
               <RecipeForm
                 initialName={detail.data.name}
@@ -34,8 +37,8 @@ export default function RecipeEditSheet({ id, onClose }: { id: string; onClose: 
                 }}
                 onCancel={close}
                 dragHandlers={dragHandlers}
-                onCreated={(input) => {
-                  updateRecipe.mutate(
+                onCreated={async (input) => {
+                  await updateRecipe.mutateAsync(
                     {
                       name: input.name,
                       icon: input.icon,
@@ -43,9 +46,9 @@ export default function RecipeEditSheet({ id, onClose }: { id: string; onClose: 
                       totalWeightGrams: input.totalWeightGrams,
                       cookwareCalculation: input.cookwareCalculation,
                       ingredients: input.ingredients.map((i) => ({ foodId: i.food.id, quantityGrams: i.quantityGrams })),
-                    },
-                    { onSuccess: onClose }
+                    }
                   );
+                  onClose();
                 }}
               />
             )}
@@ -67,6 +70,7 @@ export default function RecipeEditSheet({ id, onClose }: { id: string; onClose: 
           onConfirm={() => deleteRecipe.mutate(id, { onSuccess: onClose })}
           onClose={() => setConfirmingDelete(false)}
           isPending={deleteRecipe.isPending}
+          error={deleteRecipe.error?.message}
         />
       )}
     </>

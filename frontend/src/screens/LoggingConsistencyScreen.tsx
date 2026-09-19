@@ -1,3 +1,5 @@
+import AppLoading from "../components/AppLoading";
+import ScreenErrorState from "../components/ScreenErrorState";
 import { useLoggedDates, useDayLog } from "../api/logs";
 import { useEnergyUnit, kcalToUnit, energyUnitLabel } from "../lib/energyUnit";
 import { localDateString } from "../lib/date";
@@ -14,6 +16,10 @@ export default function LoggingConsistencyScreen() {
   const activeDates = new Set(loggedDates.data?.dates ?? []);
   const streak = computeCurrentStreak(activeDates, today);
   const todayCalories = todayLog.data?.totals.calories ?? 0;
+
+  const requiredQueries = [loggedDates, todayLog];
+  if (requiredQueries.some((query) => query.isLoading && query.data === undefined)) return <AppLoading fullScreen label="Loading your logging history…" />;
+  if (requiredQueries.some((query) => query.data === undefined)) return <ScreenErrorState fullScreen title="Couldn't load your logging history" retrying={requiredQueries.some((query) => query.isFetching)} onRetry={() => { requiredQueries.forEach((query) => { void query.refetch(); }); }} />;
 
   return (
     <div className="min-h-dvh pb-24">

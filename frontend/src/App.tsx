@@ -23,6 +23,8 @@ import {
 } from "./lib/dashboardScroll";
 import { useRubberBandScroll } from "./hooks/useRubberBandScroll";
 import AndroidUpdatePrompt from "./components/AndroidUpdatePrompt";
+import AppLoading from "./components/AppLoading";
+import ScreenErrorState from "./components/ScreenErrorState";
 
 const OnboardingFlow = lazy(() => import("./screens/OnboardingFlow"));
 
@@ -70,13 +72,26 @@ export default function App() {
   // is briefly false while data is still undefined, and isLoading would miss
   // that window entirely. Falling through to isLoading there let LoginScreen
   // flash for a split second on every reload before the real auth status
-  // (or the restored cache) arrived. isError still falls through to
-  // LoginScreen rather than hanging on a blank screen forever if the check
-  // genuinely fails offline with nothing cached.
+  // (or the restored cache) arrived. Failed requests offer a retry without
+  // treating a connection problem as proof that the user signed out.
   // Persisted caches created by older builds may still contain an auth row.
   // Do not render either the private app or LoginScreen until this mounted
   // runtime has verified the current httpOnly session cookie with the server.
-  if (!status.isFetchedAfterMount && !status.isError) return null;
+  if (status.fetchStatus === "paused" && !status.isFetchedAfterMount) {
+    return <ScreenErrorState fullScreen title="You're offline" onRetry={() => { void status.refetch(); }} />;
+  }
+  if (!status.isFetchedAfterMount && !status.isError) {
+    return <AppLoading fullScreen label="Opening MacroDaddy…" detail="Getting your day ready" />;
+  }
+  // A failed request says nothing about whether the cookie is still valid.
+  // Keep a recoverable connection state instead of implying a signed-out user.
+  if (status.isError && !status.data) {
+    return (
+      <ThemeProvider>
+        <ScreenErrorState fullScreen title="Couldn't connect to MacroDaddy" retrying={status.isFetching} onRetry={() => { void status.refetch(); }} />
+      </ThemeProvider>
+    );
+  }
   if (!status.data?.authenticated) {
     return (
       <ThemeProvider>
@@ -213,9 +228,15 @@ function AppRoutes() {
   // therefore isLoading) can read false for a moment while data is still
   // undefined. isLoading here would flash every returning user into
   // OnboardingFlow for a frame before their real cached profile arrives.
-  // On a genuine error, fall through to the normal app rather than either
-  // screen — a safer default than onboarding an existing user.
-  if (status.isPending && !status.isError) return null;
+  // A failed initial request offers a retry; cached data remains usable
+  // when only a background refresh fails.
+  if (status.fetchStatus === "paused" && !status.data) {
+    return <ScreenErrorState fullScreen title="You're offline" onRetry={() => { void status.refetch(); }} />;
+  }
+  if (status.isPending && !status.isError) return <AppLoading fullScreen label="Loading your day…" />;
+  if (status.isError && !status.data) {
+    return <ScreenErrorState fullScreen title="Couldn't load your day" retrying={status.isFetching} onRetry={() => { void status.refetch(); }} />;
+  }
 
   // onboardingCompletedAt only gets stamped once the first-ever goal is
   // created, so this is equivalent to the old "no activeGoal" check for the
@@ -230,7 +251,7 @@ function AppRoutes() {
 
   if (needsOnboarding) {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<AppLoading fullScreen label="Getting things ready…" />}>
         <div key={location.key} data-rubber-band-surface className="page-enter min-h-dvh">
           <Routes>
             {/* Explicit escape hatch from the catch-all below: OnboardingFlow's
@@ -253,7 +274,7 @@ function AppRoutes() {
 
   return (
     <>
-      <Suspense fallback={null}>
+      <Suspense fallback={<AppLoading fullScreen />}>
         <div key={location.key} data-rubber-band-surface className="page-enter min-h-dvh">
           <Routes>
             <Route path="/" element={<DashboardScreen />} />

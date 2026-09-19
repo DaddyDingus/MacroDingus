@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, ExternalLink, Trash2 } from "lucide-react";
 import BottomSheet from "./BottomSheet";
+import AppLoading from "./AppLoading";
 import {
   AI_PROVIDERS,
   AI_PROVIDER_KEY_URLS,
@@ -217,11 +218,12 @@ export default function AiSettingsSheet({ onClose }: { onClose: () => void }) {
             <h2 className="text-base font-semibold">AI features</h2>
           </div>
           <div ref={scrollDragRef} className="space-y-4 overflow-y-auto p-4 pt-0 overscroll-y-contain">
-            {settings.isLoading && <p className="text-sm text-muted">Checking AI access…</p>}
+            {settings.isPending && <AppLoading label="Checking AI access…" compact />}
             {settings.error && (
-              <p className="rounded-xl border border-protein/40 bg-protein/10 p-3 text-sm leading-relaxed text-protein">
+              <div role="alert" className="rounded-xl border border-protein/40 bg-protein/10 p-3 text-sm leading-relaxed text-protein">
                 {settings.error instanceof Error ? settings.error.message : "Couldn't load AI access."}
-              </p>
+                <button disabled={settings.isFetching} onClick={() => { void settings.refetch(); }} className="mt-2 block min-h-10 text-sm font-medium text-ink disabled:opacity-50">{settings.isFetching ? "Trying again…" : "Try again"}</button>
+              </div>
             )}
             {data?.policy === "server" && (
               <>

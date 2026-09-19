@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { useVisualViewportMetrics } from "../lib/useVisualViewportMetrics";
 import { useBackDismiss } from "../lib/useBackDismiss";
 import { lockBodyScroll, unlockBodyScroll } from "../lib/bodyScrollLock";
+import { useReducedMotion } from "../lib/useReducedMotion";
+import { useSheetFocus } from "../lib/useSheetFocus";
 
 // Swipe-down-to-dismiss past this distance, or past this velocity even if
 // short — the standard "flick it away" escape hatch native sheets have.
@@ -27,6 +29,7 @@ export interface SheetDragHandlers {
   onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  onLostPointerCapture: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
 // The one bottom-sheet shell for this app: backdrop, rounded panel, grabber
@@ -77,6 +80,7 @@ export default function BottomSheet({
   panelClassName = "max-h-[85%] bg-dashboardBg rounded-t-xl border-t border-white/10 pb-[env(safe-area-inset-bottom)]",
   backdropClassName = "bg-black/60",
   showGrabber = true,
+  ariaLabel,
 }: {
   onClose: () => void;
   onBeforeClose?: () => boolean;
@@ -88,6 +92,7 @@ export default function BottomSheet({
   panelClassName?: string;
   backdropClassName?: string;
   showGrabber?: boolean;
+  ariaLabel?: string;
 }) {
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -101,24 +106,44 @@ export default function BottomSheet({
   // that gap (every close was instant, unconditionally, everywhere in the
   // app) is exactly what this state exists to fix.
   const [closing, setClosing] = useState(false);
-  const dragStart = useRef<{ y: number; time: number; captured: boolean } | null>(null);
+  const closingRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  const animationMs = reducedMotion ? 0 : CLOSE_ANIMATION_MS;
+  useSheetFocus(panelRef, ariaLabel);
+  const dragStart = useRef<{ pointerId: number; y: number; time: number; captured: boolean } | null>(null);
   const { height: viewportHeight, offsetTop: viewportOffsetTop } = useVisualViewportMetrics();
 
   function close() {
-    if (closing) return; // already animating out — ignore a repeat trigger
+    if (closingRef.current) return; // synchronous: two triggers can share one React render
     // Some sheets own drafted state and need to intercept every dismissal
     // path (backdrop, back button, or swipe) before the exit animation begins.
     // Returning false leaves this sheet fully mounted and interactive while
     // the caller presents its confirmation UI.
-    if (onBeforeClose && !onBeforeClose()) return;
+    if (onBeforeClose && !onBeforeClose()) {
+      setDragging(false);
+      setDragY(0);
+      return;
+    }
     // A sheet disappearing does not reliably dismiss Android's IME if its
     // focused input is unmounted in the same render. Blur while the field is
     // still present, synchronously inside the user's dismiss gesture, so the
     // regular keyboard leaves together with the panel.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    closingRef.current = true;
     setClosing(true);
-    setTimeout(onClose, CLOSE_ANIMATION_MS);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onCloseRef.current();
+    }, animationMs);
   }
+
+  useEffect(() => () => {
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+  }, []);
 
   // Every consumer of this shell only ever mounts it while conceptually
   // "open" (conditionally rendered by the caller, e.g. `{open && <...Sheet
@@ -165,12 +190,12 @@ export default function BottomSheet({
   // a tap on a real button sharing this surface (Close ×, a shortcut icon)
   // still reaches its own onClick untouched.
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (closing) return; // already animating away — don't restart a drag mid-close
-    dragStart.current = { y: e.clientY, time: Date.now(), captured: false };
+    if (closingRef.current || !e.isPrimary || e.button !== 0) return;
+    dragStart.current = { pointerId: e.pointerId, y: e.clientY, time: Date.now(), captured: false };
   }
 
   function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!dragStart.current) return;
+    if (!dragStart.current || dragStart.current.pointerId !== e.pointerId) return;
     const distance = e.clientY - dragStart.current.y;
     if (!dragStart.current.captured && Math.abs(distance) > DRAG_COMMIT_THRESHOLD_PX) {
       dragStart.current.captured = true;
@@ -181,7 +206,7 @@ export default function BottomSheet({
   }
 
   function endDrag(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!dragStart.current) return;
+    if (!dragStart.current || dragStart.current.pointerId !== e.pointerId) return;
     const { y, time, captured } = dragStart.current;
     const distance = e.clientY - y;
     const elapsed = Date.now() - time;
@@ -198,11 +223,19 @@ export default function BottomSheet({
     }
   }
 
+  function cancelDrag(e: ReactPointerEvent<HTMLDivElement>) {
+    if (dragStart.current?.pointerId !== e.pointerId) return;
+    dragStart.current = null;
+    setDragging(false);
+    setDragY(0);
+  }
+
   const dragHandlers: SheetDragHandlers = {
     onPointerDown: handlePointerDown,
     onPointerMove: handlePointerMove,
     onPointerUp: endDrag,
-    onPointerCancel: endDrag,
+    onPointerCancel: cancelDrag,
+    onLostPointerCapture: cancelDrag,
   };
 
   // Always-fresh refs for the touch effect below, which attaches its
@@ -213,8 +246,6 @@ export default function BottomSheet({
   // mount-captured `close` would silently act on stale state.
   const closeRef = useRef(close);
   closeRef.current = close;
-  const closingRef = useRef(closing);
-  closingRef.current = closing;
   const scrollElRef = useRef<HTMLElement | null>(null);
   const scrollDragRef = useCallback((el: HTMLElement | null) => {
     scrollElRef.current = el;
@@ -246,8 +277,12 @@ export default function BottomSheet({
     }
 
     function onTouchStart(e: TouchEvent) {
+      if (e.touches.length !== 1) {
+        onTouchCancel();
+        return;
+      }
       const el = scrollElRef.current;
-      if (!el || closingRef.current || e.touches.length !== 1) return;
+      if (!el || closingRef.current) return;
       if (!(e.target instanceof Node) || !el.contains(e.target)) return;
       // A control inside the scroll area that owns vertical drag itself (the
       // shortcut reorder handles) must not also arm swipe-to-dismiss: with
@@ -262,7 +297,10 @@ export default function BottomSheet({
     }
 
     function onTouchMove(e: TouchEvent) {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1 || !e.cancelable || closingRef.current) {
+        onTouchCancel();
+        return;
+      }
       const currentY = e.touches[0].clientY;
       if (!active) {
         if (currentY - armedAtY <= 0) return; // upward, or hasn't moved — real scroll's job
@@ -302,13 +340,21 @@ export default function BottomSheet({
       }
     }
 
+    function onTouchCancel() {
+      detachMove();
+      if (!active) return;
+      active = false;
+      setDragging(false);
+      setDragY(0);
+    }
+
     window.addEventListener("touchstart", onTouchStart, { passive: true });
     window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchCancel, { passive: true });
     return () => {
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchend", onTouchEnd);
-      window.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchCancel);
       detachMove();
     };
   }, []);
@@ -342,14 +388,22 @@ export default function BottomSheet({
         onClick={close}
         style={{
           opacity: mounted && !closing ? 1 : 0,
-          transition: `opacity ${CLOSE_ANIMATION_MS}ms ease-out`,
+          transition: `opacity ${animationMs}ms ease-out`,
         }}
       />
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={ariaLabel ?? "Options"}
+        tabIndex={-1}
+        data-bottom-sheet-panel
         className={`absolute inset-x-0 bottom-0 flex flex-col pointer-events-auto ${panelClassName}`}
         style={{
           transform: !mounted ? "translateY(100%)" : closing ? "translateY(100%)" : `translateY(${dragY}px)`,
-          transition: !mounted || dragging ? "none" : `transform ${CLOSE_ANIMATION_MS}ms cubic-bezier(0.2, 0, 0, 1)`,
+          transition: !mounted || dragging ? "none" : `transform ${animationMs}ms cubic-bezier(0.2, 0, 0, 1)`,
+          pointerEvents: closing ? "none" : undefined,
+          outline: "none",
         }}
       >
         {showGrabber && (
