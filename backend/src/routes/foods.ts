@@ -158,8 +158,9 @@ export async function searchLocalFoods(userId: string, query: { q?: string; limi
     // history (e.g. a just-seeded AFCD "Honey") could rank behind eight
     // longer names that merely *contain* the word ("Porridge, rolled oats
     // mixed with sugar or honey...") purely because of arbitrary row order.
-    // Name relevance now comes first — exact match, then starts-with, then
-    // a whole-word match, then plain substring (the previous, only,
+    // Name relevance now comes first — exact match, then starts-with or
+    // reordered words identifying the food itself, then a whole-word phrase,
+    // then plain substring (the previous, only,
     // tier) — with "logged before" breaking ties *within* a relevance tier
     // only, not overriding it: a name match this strong is a much stronger
     // intent signal than log history.
@@ -173,6 +174,9 @@ export async function searchLocalFoods(userId: string, query: { q?: string; limi
         const bUsage = usage.get(b.id);
         return (bUsage?.count ?? 0) - (aUsage?.count ?? 0)
           || (bUsage?.lastLoggedAt ?? "").localeCompare(aUsage?.lastLoggedAt ?? "")
+          // With equal relevance/history, prefer the simpler description:
+          // plain flour before its bread-making or fortified variants.
+          || normalizeFoodQuery(a.name).split(" ").length - normalizeFoodQuery(b.name).split(" ").length
           || a.name.localeCompare(b.name);
       })
       .slice(0, take);

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { eq, and, gte, inArray, sql } from "drizzle-orm";
+import { eq, and, gte, inArray, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { db } from "../db/index.js";
 import { logs, foods, recipes, recipeIngredients, nutritionDayStatuses } from "../db/schema.js";
@@ -222,6 +222,9 @@ export function registerLogRoutes(app: FastifyInstance) {
     const schema = z.object({
       sourceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      // The diary stores local wall-clock fields in its ISO-shaped values.
+      // Let the client supply the same timestamp as ordinary food logging.
+      loggedAt: z.string().optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
@@ -242,8 +245,10 @@ export function registerLogRoutes(app: FastifyInstance) {
       date: targetDate,
       foodId: row.foodId,
       quantityGrams: row.quantityGrams,
-      loggedAt: now,
+      loggedAt: parsed.data.loggedAt ?? now,
       createdAt: now,
+      unitType: row.unitType,
+      unitMeasureName: row.unitMeasureName,
     }));
     await db.insert(logs).values(newRows);
 
@@ -433,6 +438,7 @@ export function registerLogRoutes(app: FastifyInstance) {
       .where(
         and(
           eq(logs.userId, userId),
+          isNull(foods.hiddenAt),
           sql`abs((cast(strftime('%H', ${logs.loggedAt}) as integer) - ${hour} + 12) % 24 - 12) <= 2`
         )
       )
@@ -448,7 +454,7 @@ export function registerLogRoutes(app: FastifyInstance) {
       .select({ food: foods })
       .from(logs)
       .innerJoin(foods, eq(logs.foodId, foods.id))
-      .where(eq(logs.userId, userId))
+      .where(and(eq(logs.userId, userId), isNull(foods.hiddenAt)))
       .groupBy(foods.id)
       .orderBy(sql`max(${logs.loggedAt}) desc`)
       .limit(take);

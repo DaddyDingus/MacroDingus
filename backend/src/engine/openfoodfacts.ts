@@ -78,6 +78,18 @@ export function offCaloriesPer100g(product: Pick<OffProduct, "nutriments">): num
   return energyKj != null ? energyKj / 4.184 : null;
 }
 
+// Search must not turn absent protein/carbs/fat into a displayed zero.
+// Explicit measured zeros are valid (e.g. oil); missing or invalid values
+// are not usable search results. Apply before the result limit so incomplete
+// exact-name hits cannot crowd out complete products.
+export function hasCompleteOffNutrition(product: Pick<OffProduct, "nutriments">): boolean {
+  const energy = offCaloriesPer100g(product);
+  const n = product.nutriments ?? {};
+  return energy !== null && Number.isFinite(energy) && energy >= 0
+    && ["proteins_100g", "carbohydrates_100g", "fat_100g"].every((key) =>
+      typeof n[key] === "number" && Number.isFinite(n[key]) && n[key] >= 0 && n[key] <= 100);
+}
+
 export function mapOffProduct(barcode: string, product: OffProduct): MappedFood {
   const n = product.nutriments ?? {};
 
@@ -356,6 +368,7 @@ export async function searchOffProducts(query: string, limit: number): Promise<O
   }
 
   return merged
+    .filter((r) => hasCompleteOffNutrition(r.product))
     .map((r, index) => ({ r, score: relevanceScore(r), index }))
     .filter(({ score }) => score >= 0)
     .sort((a, b) => b.score - a.score || a.index - b.index)

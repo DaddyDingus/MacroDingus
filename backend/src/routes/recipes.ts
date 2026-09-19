@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "../db/index.js";
 import { foods, recipes, recipeIngredients } from "../db/schema.js";
 import { scaleNutrition, sumNutrition } from "../engine/nutrition.js";
+import { recipeNutrientDetails } from "../engine/recipeNutrients.js";
 import { importRecipeFromUrl, importRecipeFromPhoto } from "../engine/recipeImport.js";
 import { aiHttpStatus } from "../engine/aiProvider.js";
 import { gatewayAccessToken } from "../auth.js";
@@ -60,6 +61,7 @@ async function computeNutritionPer100g(ingredients: { foodId: string; quantityGr
     sugarPer100g: totals.sugar * factor,
     saturatedFatPer100g: totals.saturatedFat * factor,
     sodiumMgPer100g: totals.sodiumMg * factor,
+    ...recipeNutrientDetails(ingredients.map((i) => ({ food: foodMap.get(i.foodId)!, quantityGrams: i.quantityGrams })), totalWeightGrams),
   };
 }
 
