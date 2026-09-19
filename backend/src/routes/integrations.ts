@@ -33,10 +33,15 @@ function bearerToken(header: string | string[] | undefined): string | null {
 async function authenticate(header: string | string[] | undefined) {
   const presented = bearerToken(header);
   if (!presented) return null;
-  const [credential] = await db.select().from(integrationTokens).where(and(
-    eq(integrationTokens.tokenHash, tokenHash(presented)),
-    isNull(integrationTokens.revokedAt),
-  ));
+  const [match] = await db.select({ credential: integrationTokens })
+    .from(integrationTokens)
+    .innerJoin(users, eq(users.id, integrationTokens.userId))
+    .where(and(
+      eq(integrationTokens.tokenHash, tokenHash(presented)),
+      isNull(integrationTokens.revokedAt),
+      isNull(users.disabledAt),
+    ));
+  const credential = match?.credential;
   if (!credential) return null;
   sqlite.prepare("UPDATE integration_tokens SET last_used_at = ? WHERE id = ?")
     .run(new Date().toISOString(), credential.id);

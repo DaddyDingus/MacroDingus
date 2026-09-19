@@ -39,6 +39,7 @@ const USER_TABLES = [
   "step_daily_totals",
   "step_sync_state",
   "steps_webhook_tokens",
+  "integration_tokens",
   "user_settings",
   "event_plans",
   "recipes",
@@ -51,8 +52,8 @@ const USER_TABLES = [
 ];
 
 /**
- * Deletes every row and file belonging to one account, leaving the `users`
- * row itself intact.
+ * Deletes every row and file belonging to one account. Clear Account Data
+ * retains the user; administrative deletion removes it in the same transaction.
  *
  * Historical local AI key files sit outside this cleanup and remain untouched
  * until the owner deliberately revokes and removes them later.
@@ -60,10 +61,11 @@ const USER_TABLES = [
 export async function purgeUserData(
   userId: string,
   dataDir: string,
+  { deleteAccount = false }: { deleteAccount?: boolean } = {},
 ): Promise<void> {
-  // One transaction: a partial teardown would leave rows pointing at an
-  // account that no longer resolves, and the caller in routes/admin.ts is
-  // about to delete the users row on the strength of this having worked.
+  // Include the final account deletion: if a future owned table is missed,
+  // its FK must roll back the whole purge rather than leave an empty account
+  // behind a failed Delete response. Files are removed only after commit.
   const purge = sqlite.transaction(() => {
     for (const { table, key, parent } of CHILD_TABLES) {
       sqlite
@@ -73,6 +75,7 @@ export async function purgeUserData(
     for (const table of USER_TABLES) {
       sqlite.prepare(`DELETE FROM "${table}" WHERE user_id = ?`).run(userId);
     }
+    if (deleteAccount) sqlite.prepare("DELETE FROM users WHERE id = ?").run(userId);
   });
   purge();
 

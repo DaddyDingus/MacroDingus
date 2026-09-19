@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db, sqlite } from "../db/index.js";
-import { stepDailyTotals, stepRecords, stepSyncState, stepsWebhookTokens } from "../db/schema.js";
+import { stepDailyTotals, stepRecords, stepSyncState, stepsWebhookTokens, users } from "../db/schema.js";
 import { householdDateString } from "../lib/householdDate.js";
 
 export const STEPS_PAYLOAD_CONTRACT = "health-connect-webhook/v1.9.14-md2";
@@ -157,10 +157,15 @@ export function registerStepRoutes(app: FastifyInstance) {
   app.post("/api/steps/webhook", { bodyLimit: 256 * 1024 }, async (req, reply) => {
     const presented = authorizationToken(req.headers.authorization);
     if (!presented) return reply.code(401).send({ error: "A valid steps webhook token is required" });
-    const [credential] = await db.select().from(stepsWebhookTokens).where(and(
-      eq(stepsWebhookTokens.tokenHash, tokenHash(presented)),
-      isNull(stepsWebhookTokens.revokedAt),
-    ));
+    const [match] = await db.select({ credential: stepsWebhookTokens })
+      .from(stepsWebhookTokens)
+      .innerJoin(users, eq(users.id, stepsWebhookTokens.userId))
+      .where(and(
+        eq(stepsWebhookTokens.tokenHash, tokenHash(presented)),
+        isNull(stepsWebhookTokens.revokedAt),
+        isNull(users.disabledAt),
+      ));
+    const credential = match?.credential;
     if (!credential) return reply.code(401).send({ error: "A valid steps webhook token is required" });
 
     const parsed = payloadSchema.safeParse(req.body);

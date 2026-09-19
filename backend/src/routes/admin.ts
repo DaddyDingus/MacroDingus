@@ -108,8 +108,7 @@ export function registerAdminRoutes(app: FastifyInstance, dataDir: string) {
       // snapshot immediately before an irreversible destructive write,
       // independent of the daily schedule.
       await createServerBackup();
-      await purgeUserData(id, dataDir);
-      await db.delete(users).where(eq(users.id, id));
+      await purgeUserData(id, dataDir, { deleteAccount: true });
     } catch (err) {
       req.log.error({ err }, "admin account delete failed");
       return reply.code(500).send({ error: "That account could not be deleted" });
