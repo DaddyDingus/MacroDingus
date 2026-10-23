@@ -26,6 +26,7 @@ export default function ScreenTabs<T extends string>({
           key={opt.value}
           type="button"
           onClick={() => onChange(opt.value)}
+          aria-pressed={value === opt.value}
           className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors ${
             value === opt.value ? "border-accent text-ink" : "border-transparent text-muted"
           }`}

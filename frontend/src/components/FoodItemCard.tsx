@@ -149,13 +149,13 @@ export default function FoodItemCard({
             button now — the calorie number used to sit outside it as a bare
             sibling span, a dead zone where a tap did nothing instead of
             toggling selection like the rest of the row. */}
-        <button onClick={onSelect} className="flex-1 min-w-0 flex items-center gap-2.5 text-left active:opacity-70">
+        <button onClick={onSelect} className="flex-1 min-w-0 flex flex-wrap items-center gap-2.5 text-left active:opacity-70">
           {entry.food.source === "recipe" && !entry.food.icon && entry.food.ingredientPreview?.length ? (
             <RecipeIconStack ingredients={entry.food.ingredientPreview} />
           ) : (
             <FoodIconAvatar name={entry.food.name} icon={entry.food.icon} />
           )}
-          <span className="flex-1 min-w-0">
+          <span className="flex-1 min-w-[4rem]">
             <span className="block text-sm font-medium text-white leading-tight truncate">{entry.food.name}</span>
             <span className="block text-[11px] tabular leading-tight truncate -mt-0.5 text-white/70">
               <span className="text-muted">{fmt(entry.quantityGrams)} g · </span>
@@ -167,7 +167,7 @@ export default function FoodItemCard({
           {/* One calorie cue is enough. The coloured flame keeps the value
               scannable without turning every calorie number into another
               competing accent or repeating the already-known unit. */}
-          <span className="flex items-center justify-end gap-1 tabular text-sm shrink-0">
+          <span className="ml-auto flex items-center justify-end gap-1 tabular text-sm shrink-0">
             <Flame className="w-3.5 h-3.5 text-calories" strokeWidth={2.5} />
             <span className="text-white">{fmt(kcalToUnit(entry.nutrition.calories, energyUnit))}</span>
           </span>

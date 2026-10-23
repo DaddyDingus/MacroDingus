@@ -41,6 +41,8 @@ export default function ShortcutsBar() {
   return (
     <>
       <div
+        aria-hidden={hidden}
+        ref={(node) => { if (node) node.inert = hidden; }}
         className={`fixed inset-x-0 z-30 transition-transform duration-200 ease-out ${
           hidden ? "translate-y-full pointer-events-none" : "translate-y-0"
         }`}
@@ -58,9 +60,9 @@ export default function ShortcutsBar() {
                 key={id}
                 onClick={() => setRunningAction(id)}
                 aria-label={s.label}
-                className="flex-1 py-2.5 flex items-center justify-center active:scale-95 transition-transform duration-100 ease-out"
+                className="flex-1 min-w-0 py-2.5 flex items-center justify-center active:scale-95 transition-transform duration-100 ease-out"
               >
-                <span className="h-10 w-16 rounded-full bg-dashboardChip flex items-center justify-center active:brightness-110 transition-colors">
+                <span className="h-10 w-16 max-w-full rounded-full bg-dashboardChip flex items-center justify-center active:brightness-110 transition-colors">
                   <Icon
                     size={18}
                     strokeWidth={2.4}

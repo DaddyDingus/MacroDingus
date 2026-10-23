@@ -1,0 +1,156 @@
+{
+  "keyboard": {
+    "searchFocused": true,
+    "focusTrapped": true,
+    "escapeClosesSearch": true,
+    "escapeClosesSharedSheet": true,
+    "escapeClosesKeypadFirst": true,
+    "quantityFocusVisible": true,
+    "escapeReturnsFromFoodDetail": true,
+    "closedAppearanceInert": true,
+    "openAppearanceInteractive": true,
+    "keyboardFocusVisible": true,
+    "dashboardNames": 1,
+    "errors": []
+  },
+  "layouts": [
+    {
+      "path": "/",
+      "width": 320,
+      "textScale": 1,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/",
+      "width": 390,
+      "textScale": 1,
+      "scrollWidth": 390
+    },
+    {
+      "path": "/",
+      "width": 768,
+      "textScale": 1,
+      "scrollWidth": 768
+    },
+    {
+      "path": "/",
+      "width": 320,
+      "textScale": 2,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/log",
+      "width": 320,
+      "textScale": 1,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/log",
+      "width": 390,
+      "textScale": 1,
+      "scrollWidth": 390
+    },
+    {
+      "path": "/log",
+      "width": 768,
+      "textScale": 1,
+      "scrollWidth": 768
+    },
+    {
+      "path": "/log",
+      "width": 320,
+      "textScale": 2,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/more/accounts",
+      "width": 320,
+      "textScale": 1,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/more/accounts",
+      "width": 390,
+      "textScale": 1,
+      "scrollWidth": 390
+    },
+    {
+      "path": "/more/accounts",
+      "width": 768,
+      "textScale": 1,
+      "scrollWidth": 768
+    },
+    {
+      "path": "/more/accounts",
+      "width": 320,
+      "textScale": 2,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/more",
+      "width": 320,
+      "textScale": 1,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/more",
+      "width": 390,
+      "textScale": 1,
+      "scrollWidth": 390
+    },
+    {
+      "path": "/more",
+      "width": 768,
+      "textScale": 1,
+      "scrollWidth": 768
+    },
+    {
+      "path": "/more",
+      "width": 320,
+      "textScale": 2,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/weight",
+      "width": 320,
+      "textScale": 1,
+      "scrollWidth": 320
+    },
+    {
+      "path": "/weight",
+      "width": 390,
+      "textScale": 1,
+      "scrollWidth": 390
+    },
+    {
+      "path": "/weight",
+      "width": 768,
+      "textScale": 1,
+      "scrollWidth": 768
+    },
+    {
+      "path": "/weight",
+      "width": 320,
+      "textScale": 2,
+      "scrollWidth": 320
+    }
+  ],
+  "preferenceAndHistory": {
+    "reducedMotionPaging": true,
+    "macroAmountsAnnounced": true,
+    "onlyActiveMacroPageAnnounced": true,
+    "closedMonthInert": true,
+    "openMonthInteractive": true,
+    "closedHistoryInert": true
+  },
+  "release": {
+    "published": true,
+    "frontendBuild": true,
+    "backendBuild": true,
+    "databaseBackupVerified": true,
+    "liveHealth": true,
+    "apkVersion": "1.17",
+    "apkVersionCode": 18,
+    "liveApkMatchesLocalRelease": true
+  }
+}

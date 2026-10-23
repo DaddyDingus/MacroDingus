@@ -180,6 +180,16 @@
     @apply font-sans antialiased;
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Keyboard focus must remain visible even on controls that reset outline. */
+  html :is(button, a, input, textarea, select, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid #D896FF;
+    outline-offset: 3px;
+  }
+
   /* Permanently promoted to its own GPU layer (not just while a gesture is
      live) — see useRubberBandScroll.ts's clearOffset for why: toggling
      will-change on/off per-gesture forced the browser to redo layer
@@ -200,7 +210,7 @@
     -webkit-touch-callout: none;
   }
 
-  /* Belt-and-braces alongside the viewport's user-scalable=no: without this,
+  /* Keep double-tap detection off controls without disabling page zoom:
      iOS Safari still holds every tap for ~300-350ms deciding whether it's the
      first half of a double-tap-to-zoom, which is what made keypad digits
      (DecimalKeypad) and other buttons feel like they registered a beat late.
@@ -268,6 +278,16 @@
   input[type="search"]::-webkit-search-decoration {
     -webkit-appearance: none;
     display: none;
+  }
+}
+
+@layer utilities {
+  /* Override only small Tailwind input sizes, after the utility defaults.
+     Larger fields keep their intentional typography. */
+  @media (pointer: coarse) {
+    :is(input, textarea, select):is(.text-xs, .text-sm) {
+      font-size: max(1rem, 16px);
+    }
   }
 }
 

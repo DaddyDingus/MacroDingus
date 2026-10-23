@@ -40,7 +40,7 @@ function Tab({
       {({ isActive }) => (
         <>
           <span className="relative">
-            <Icon size={22} strokeWidth={isActive ? 2.4 : 1.8} className="transition-all duration-150" />
+            <Icon size={22} strokeWidth={isActive ? 2.4 : 1.8} className="transition-[stroke-width] duration-150" />
             {attention && (
               <span
                 aria-hidden="true"

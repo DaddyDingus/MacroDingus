@@ -13,12 +13,14 @@ export default function RangeToggle({
   onChange: (days: number) => void;
 }) {
   return (
-    <div className="flex gap-2 px-1">
+    <div role="group" aria-label="Chart range" className="flex flex-wrap gap-1 px-1 min-w-0">
       {presets.map((p) => (
         <button
           key={p.days}
+          type="button"
+          aria-pressed={value === p.days}
           onClick={() => onChange(p.days)}
-          className={`text-xs px-2.5 py-1 rounded-full border ${
+          className={`min-h-11 min-w-11 text-xs px-2.5 py-1 rounded-full border active:opacity-60 ${
             value === p.days ? "border-accent text-accent" : "border-line text-muted"
           }`}
         >

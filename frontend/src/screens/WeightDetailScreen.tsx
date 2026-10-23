@@ -222,9 +222,9 @@ export default function WeightDetailScreen() {
             const stat = trendChangeOverDays(insightPoints, w);
             if (stat.deltaKg === null) {
               return (
-                <div key={w} className="flex items-center gap-3 px-4 py-2.5 border-b border-line/60 last:border-b-0">
+                <div key={w} className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-line/60 last:border-b-0">
                   <span className="text-sm text-muted w-12 shrink-0">{w}-day</span>
-                  <div className="flex-1 flex items-center justify-end pr-8">
+                  <div className="flex-1 min-w-[100px] flex items-center justify-end">
                     <span className="text-[11px] text-muted/60 bg-line/20 px-3 py-1 rounded-full">Not enough data</span>
                   </div>
                 </div>
@@ -234,7 +234,7 @@ export default function WeightDetailScreen() {
             const dir = changeDirection(roundToDisplay(deltaInUnit), DISPLAY_EPSILON);
             const seriesInUnit = stat.series.map((kg) => kgToUnit(kg, unit));
             return (
-              <div key={w} className="flex items-center gap-3 px-4 py-2.5 border-b border-line/60 last:border-b-0">
+              <div key={w} className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-line/60 last:border-b-0">
                 <span className="text-sm text-muted w-12 shrink-0">{w}-day</span>
                 <div className="flex-1 h-7 min-w-0">
                   <MiniLineSpark values={seriesInUnit} color={WEIGHT_CHANGE_COLOR} />
@@ -314,7 +314,7 @@ export default function WeightDetailScreen() {
                     return (
                       <div
                         key={w.date}
-                        className="flex items-center justify-between px-4 py-2.5 border-t border-line/60"
+                        className="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 border-t border-line/60"
                       >
                         <div>
                           <p className={`tabular text-sm ${w.filled ? "text-muted" : ""}`}>

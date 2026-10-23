@@ -105,7 +105,6 @@ export default function GoalWaterfallChart({
             strokeWidth={2.5}
             dot={{ r: 3.5, fill: color, stroke: "rgb(var(--color-card))", strokeWidth: 2 }}
             activeDot={{ r: 5, fill: color, stroke: "rgb(var(--color-card))", strokeWidth: 2 }}
-            isAnimationActive
             animationDuration={500}
             animationEasing="ease-out"
           />

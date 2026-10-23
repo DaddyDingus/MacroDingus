@@ -113,7 +113,7 @@ export default function BottomSheet({
   const panelRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
   const animationMs = reducedMotion ? 0 : CLOSE_ANIMATION_MS;
-  useSheetFocus(panelRef, ariaLabel);
+  useSheetFocus(panelRef, ariaLabel, close);
   const dragStart = useRef<{ pointerId: number; y: number; time: number; captured: boolean } | null>(null);
   const { height: viewportHeight, offsetTop: viewportOffsetTop } = useVisualViewportMetrics();
 

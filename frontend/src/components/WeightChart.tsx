@@ -59,7 +59,8 @@ export function WeightChartLegend({
       <button
         type="button"
         onClick={onToggleTrend}
-        className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border ${
+        aria-pressed={showTrend}
+        className={`min-h-11 flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border active:opacity-60 ${
           showTrend ? "border-accent text-accent" : "border-line text-muted"
         }`}
       >
@@ -69,7 +70,8 @@ export function WeightChartLegend({
       <button
         type="button"
         onClick={onToggleScale}
-        className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border ${
+        aria-pressed={showScale}
+        className={`min-h-11 flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border active:opacity-60 ${
           showScale ? "border-accent text-accent" : "border-line text-muted"
         }`}
       >

@@ -29,8 +29,8 @@ export default function DecimalKeypad({
   keyHeightClassName?: string;
   decimalDisabled?: boolean;
 }) {
-  const numberKeyClass = `${keyHeightClassName} rounded-2xl bg-white/[0.07] flex items-center justify-center text-2xl font-medium text-white active:bg-white/[0.15] active:scale-[0.95] transition-all duration-75 select-none`;
-  const utilityKeyClass = `${keyHeightClassName} rounded-2xl bg-white/[0.03] flex items-center justify-center text-2xl font-medium text-white/70 active:bg-white/[0.1] active:scale-[0.95] transition-all duration-75 select-none`;
+  const numberKeyClass = `${keyHeightClassName} rounded-2xl bg-white/[0.07] flex items-center justify-center text-2xl font-medium text-white active:bg-white/[0.15] active:scale-[0.95] transition-[transform,background-color,border-color,color,opacity] duration-75 select-none`;
+  const utilityKeyClass = `${keyHeightClassName} rounded-2xl bg-white/[0.03] flex items-center justify-center text-2xl font-medium text-white/70 active:bg-white/[0.1] active:scale-[0.95] transition-[transform,background-color,border-color,color,opacity] duration-75 select-none`;
 
   return (
     <div className="grid grid-cols-3 gap-x-3 gap-y-2">

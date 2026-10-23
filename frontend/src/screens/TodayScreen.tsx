@@ -245,23 +245,23 @@ export default function TodayScreen() {
           situation. */}
       <div className="sticky top-0 z-10 bg-dashboardBg/85 backdrop-blur-sm border-b border-dashboardDivider/50">
         <header className="px-4 pt-2 pb-1.5 max-w-md mx-auto">
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+          <div className="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center">
             <div className="justify-self-start flex items-center"></div>
             
-            <div className="justify-self-center flex items-center justify-between w-48">
+            <div className="justify-self-center flex items-center justify-between w-48 max-w-full min-w-0">
               <button
                 onClick={() => changeDate(addDays(date, -1))}
-                className="text-white/60 active:text-white p-1 flex items-center shrink-0"
+                className="text-white/60 active:text-white min-h-[44px] w-[44px] flex items-center justify-center shrink-0"
                 aria-label="Previous day"
               >
                 <ChevronLeft size={18} strokeWidth={2.2} />
               </button>
-              <button onClick={() => setCalendarOpen(true)} className="active:opacity-70 flex-1 text-center min-w-0">
+              <button onClick={() => setCalendarOpen(true)} className="active:opacity-70 min-h-[44px] flex-1 text-center min-w-0">
                 <span className="text-sm font-medium text-white truncate block">{formatDayLabel(date)}</span>
               </button>
               <button
                 onClick={() => changeDate(addDays(date, 1))}
-                className="text-white/60 active:text-white p-1 flex items-center shrink-0"
+                className="text-white/60 active:text-white min-h-[44px] w-[44px] flex items-center justify-center shrink-0"
                 aria-label="Next day"
               >
                 <ChevronRight size={18} strokeWidth={2.2} />
@@ -271,7 +271,7 @@ export default function TodayScreen() {
             <div className="justify-self-end flex items-center gap-1.5">
               <button
                 onClick={() => setMenuOpen(true)}
-                className="text-muted p-1.5 active:text-white/70"
+                className="text-muted h-[44px] w-[44px] flex items-center justify-center active:text-white/70"
                 aria-label="Day actions"
               >
                 <MoreHorizontal className="w-4 h-4" strokeWidth={2} />

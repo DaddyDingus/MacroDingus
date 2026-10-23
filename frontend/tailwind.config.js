@@ -1,5 +1,8 @@
+import plugin from "tailwindcss/plugin";
+
 /** @type {import('tailwindcss').Config} */
 export default {
+  future: { hoverOnlyWhenSupported: true },
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
@@ -103,5 +106,7 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [plugin(({ addVariant }) => {
+    addVariant("hover", "@media (hover: hover) and (pointer: fine) { &:hover }");
+  })],
 };

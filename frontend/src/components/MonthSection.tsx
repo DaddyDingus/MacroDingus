@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { useExpandable } from "../hooks/useExpandable";
 
@@ -29,12 +29,14 @@ export default function MonthSection({
   children: ReactNode;
 }) {
   const { open, toggle, ref } = useExpandable(defaultOpen);
+  const contentId = useId();
 
   return (
     <div ref={ref} className="border-t border-line first:border-t-0">
       <button
         onClick={toggle}
         aria-expanded={open}
+        aria-controls={contentId}
         className="w-full px-4 py-2 bg-surface-raised flex items-center justify-between gap-3 text-left"
       >
         <span className="text-xs text-muted">{label}</span>
@@ -54,6 +56,9 @@ export default function MonthSection({
           fires constantly while browsing history and reads as sluggish at
           the slower speed. */}
       <div
+        id={contentId}
+        aria-hidden={!open}
+        ref={(node) => { if (node) node.inert = !open; }}
         className="grid transition-[grid-template-rows] duration-150 ease-out"
         style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
       >

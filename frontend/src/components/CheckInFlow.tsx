@@ -5,6 +5,7 @@ import { useCheckIn, useCoachStatus, useIgnoreCheckin, usePreviewCheckIn, type C
 import { useEnergyUnit, energyUnitLabel, formatEnergy, kcalToUnit, type EnergyUnit } from "../lib/energyUnit";
 import { useWeightUnit, formatRate } from "../lib/weightUnit";
 import { useBackDismiss } from "../lib/useBackDismiss";
+import { useSheetFocus } from "../lib/useSheetFocus";
 import { useHideBottomNav, useHideShortcutsBar } from "../lib/navVisibility";
 import { lockBodyScroll, unlockBodyScroll } from "../lib/bodyScrollLock";
 import { staggerStyle } from "../lib/stagger";
@@ -65,6 +66,8 @@ function prefersReducedMotion(): boolean {
 type Phase = "working" | "drop" | "details";
 
 export default function CheckInFlow({ onClose }: { onClose: () => void }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useSheetFocus(panelRef, "Check-in", onClose);
   const preview = usePreviewCheckIn();
   const checkIn = useCheckIn();
   const ignoreCheckin = useIgnoreCheckin();
@@ -149,7 +152,7 @@ export default function CheckInFlow({ onClose }: { onClose: () => void }) {
   // puts it back in the viewport's own containing block and stacking context.
   // Same reasoning as DashboardScreen's pull-to-refresh pill.
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-dashboardBg flex flex-col">
+    <div ref={panelRef} role="dialog" aria-modal="true" aria-label="Check-in" tabIndex={-1} data-modal-panel className="fixed inset-0 z-50 bg-dashboardBg flex flex-col">
       <header
         className="shrink-0 flex items-center justify-between px-2 pb-2"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}

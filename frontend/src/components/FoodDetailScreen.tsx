@@ -5,6 +5,7 @@ import type { Food, Nutrition } from "../api/types";
 import type { MacroTargets } from "./MacroSummaryBar";
 import { scaleNutrition } from "../lib/nutrition";
 import { useBackDismiss } from "../lib/useBackDismiss";
+import { useSheetFocus } from "../lib/useSheetFocus";
 import { useEnergyUnit, kcalToUnit, energyUnitLabel } from "../lib/energyUnit";
 import { useLastLoggedQuantity } from "../api/foods";
 import NutrientStatusBar, { LogTimePill } from "./NutrientStatusBar";
@@ -253,7 +254,7 @@ function ActionIconButton({
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`shrink-0 flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[13px] font-medium whitespace-nowrap active:scale-[0.96] transition-all duration-75 select-none ${
+      className={`shrink-0 flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[13px] font-medium whitespace-nowrap active:scale-[0.96] transition-[transform,background-color,border-color,color,opacity] duration-75 select-none ${
         active ? "bg-white text-black" : "bg-white/10 text-white/90 active:bg-white/20"
       }`}
     >
@@ -360,7 +361,7 @@ function ActionButtons({
           onLeft();
         }}
         disabled={leftDisabled}
-        className={`rounded-full text-sm font-semibold h-11 flex items-center justify-center border active:scale-[0.98] transition-all duration-75 select-none ${
+        className={`rounded-full text-sm font-semibold h-11 flex items-center justify-center border active:scale-[0.98] transition-[transform,background-color,border-color,color,opacity] duration-75 select-none ${
           leftDisabled
             ? "bg-dashboardChip text-muted border-transparent opacity-40"
             : "bg-white/10 text-white border-accent/40"
@@ -380,7 +381,7 @@ function ActionButtons({
           onRight();
         }}
         disabled={rightDisabled}
-        className={`rounded-full text-sm font-bold h-11 flex items-center justify-center active:scale-[0.98] transition-all duration-75 select-none ${
+        className={`rounded-full text-sm font-bold h-11 flex items-center justify-center active:scale-[0.98] transition-[transform,background-color,border-color,color,opacity] duration-75 select-none ${
           rightDisabled ? "bg-dashboardChip text-muted" : "bg-white text-black"
         }`}
       >
@@ -496,6 +497,7 @@ export default function FoodDetailScreen({
   // recipe has no daily target and no "today" to be remaining against.
   hideTargetsUi?: boolean;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   // Outer trap for this whole screen — closes it (same as the `‹` header
   // button) on whichever back press reaches this level. See the second
   // useBackDismiss below, right after keypadOpen, for the nested trap that
@@ -546,6 +548,10 @@ export default function FoodDetailScreen({
   // already relies on, and it's been fine there.
   const [keypadOpen, setKeypadOpen] = useState(true);
   useBackDismiss(keypadOpen, () => setKeypadOpen(false));
+  useSheetFocus(dialogRef, food.name, () => {
+    if (keypadOpen) setKeypadOpen(false);
+    else onBack();
+  });
 
   // Mirrors a real numeric input's own "tap in, existing value is fully
   // selected, first keystroke replaces it" — lets a quantity prefilled from
@@ -796,7 +802,7 @@ export default function FoodDetailScreen({
     // descendants of its own — ConfirmDeleteSheet is built on BottomSheet,
     // which portals straight to document.body, so it's never actually nested
     // under this div in the real DOM regardless of what the JSX looks like.
-    <div className="flex-1 flex flex-col min-h-0 step-enter">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={food.name} tabIndex={-1} data-modal-panel className="flex-1 flex flex-col min-h-0 step-enter">
       {/* Persistent header — pulled out of the scrollable region below (it
           used to live inside it and scroll away with the rest of the
           breakdown, along with the back button). NutrientStatusBar is the
@@ -1111,11 +1117,11 @@ export default function FoodDetailScreen({
             }}
             aria-expanded={keypadOpen}
             aria-label="Quantity"
-            className={`flex-1 min-w-0 rounded-xl bg-dashboardCard border transition-all duration-200 px-4 flex items-center justify-between gap-1.5 active:scale-[0.99] ${
+            className={`flex-1 min-w-0 rounded-xl bg-dashboardCard border transition-[transform,background-color,border-color,color,opacity] duration-200 px-4 flex items-center justify-between gap-1.5 active:scale-[0.99] ${
               keypadOpen ? "border-accent h-11" : "border-white/15 h-9"
             }`}
           >
-            <span className={`flex items-center tabular font-semibold text-white transition-all duration-200 ${keypadOpen ? "text-lg" : "text-sm"}`}>
+            <span className={`flex items-center tabular font-semibold text-white ${keypadOpen ? "text-lg" : "text-sm"}`}>
               {/* keypadOpen-gated: this is a fake caret/selection on a plain
                   <button>, not a real input, so neither should show while
                   collapsed (nothing to be "focused" then). allSelected shows
@@ -1185,7 +1191,7 @@ export default function FoodDetailScreen({
                   toggleEntryMode();
                 }}
                 aria-label={entryMode === "unit" ? "Enter by macro amount instead" : "Enter by serving size instead"}
-                className="shrink-0 h-8 w-8 rounded-full border border-white/10 text-white/80 flex items-center justify-center transition-all duration-75 active:scale-[0.96] active:bg-white/5 select-none"
+                className="shrink-0 h-8 w-8 rounded-full border border-white/10 text-white/80 flex items-center justify-center transition-[transform,background-color,border-color,color,opacity] duration-75 active:scale-[0.96] active:bg-white/5 select-none"
               >
                 <ArrowUpDown size={14} strokeWidth={2.5} />
               </button>
@@ -1199,7 +1205,7 @@ export default function FoodDetailScreen({
                         triggerHaptic(10);
                         selectUnit(u.key);
                       }}
-                      className={`shrink-0 h-8 rounded-full px-3.5 border text-xs font-medium whitespace-nowrap flex items-center justify-center transition-all duration-75 active:scale-[0.96] select-none ${
+                      className={`shrink-0 h-8 rounded-full px-3.5 border text-xs font-medium whitespace-nowrap flex items-center justify-center transition-[transform,background-color,border-color,color,opacity] duration-75 active:scale-[0.96] select-none ${
                         unit === u.key ? "border-accent text-accent bg-accent/[0.06]" : "border-white/10 text-white/80 active:bg-white/5"
                       }`}
                     >
@@ -1220,7 +1226,7 @@ export default function FoodDetailScreen({
                           selectMacro(m.key);
                         }}
                         aria-label={m.label}
-                        className={`shrink-0 h-8 w-11 rounded-full border flex items-center justify-center transition-all duration-75 active:scale-[0.96] select-none ${
+                        className={`shrink-0 h-8 w-11 rounded-full border flex items-center justify-center transition-[transform,background-color,border-color,color,opacity] duration-75 active:scale-[0.96] select-none ${
                           disabled
                             ? "border-white/5 opacity-30"
                             : macroKey === m.key

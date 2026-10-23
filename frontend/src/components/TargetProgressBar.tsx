@@ -13,8 +13,8 @@ export default function TargetProgressBar({ value, target, color }: { value: num
     <div className="relative h-2.5 w-full">
       <div className="absolute inset-0 rounded-full bg-dashboardTrack overflow-hidden">
         <div
-          className="h-full rounded-full transition-[width] duration-500 ease-out"
-          style={{ width: `${fillPct}%`, backgroundColor: color }}
+          className="h-full w-full rounded-full transition-transform duration-200 ease-out"
+          style={{ transform: `translateX(${fillPct - 100}%)`, backgroundColor: color }}
         />
       </div>
       {target > 0 && <div className="absolute -top-0.5 -bottom-0.5 w-px bg-ink/60" style={{ left: `${tickPct}%` }} />}

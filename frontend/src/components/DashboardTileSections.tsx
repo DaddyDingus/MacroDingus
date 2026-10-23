@@ -236,8 +236,8 @@ export default function DashboardTileSections() {
               <div className="h-full flex items-center">
                 <div className="w-full h-2 rounded-full bg-dashboardTrack overflow-hidden">
                   <div
-                    className="h-full bg-goal rounded-full transition-[width] duration-500 ease-out"
-                    style={{ width: `${percent}%` }}
+                    className="h-full w-full bg-goal rounded-full transition-transform duration-200 ease-out"
+                    style={{ transform: `translateX(${Math.min(100, Math.max(0, percent)) - 100}%)` }}
                   />
                 </div>
               </div>

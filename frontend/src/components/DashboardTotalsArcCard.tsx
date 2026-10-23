@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useEnergyUnit, kcalToUnit, energyUnitLabel } from "../lib/energyUnit";
 import { useMacroView } from "../lib/macroView";
+import { useReducedMotion } from "../lib/useReducedMotion";
 
 export interface DashboardTotals {
   calories: number;
@@ -141,7 +142,7 @@ function ArcPage({
   });
 
   return (
-    <div className="w-full shrink-0 space-y-5" style={{ scrollSnapAlign: "center" }}>
+    <div aria-hidden={!active} className="w-full shrink-0 space-y-5" style={{ scrollSnapAlign: "center" }}>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center">
         {/* No goal means no "Remaining" to report — an empty cell keeps the
             ring centered without a dead "–" beside it. */}
@@ -211,8 +212,8 @@ function ArcPage({
           {macroData.map((m) => (
             <span key={`${m.key}-track`} className="block h-1 w-full rounded-full bg-dashboardTrack overflow-hidden">
               <span
-                className={`block h-full rounded-full ${m.colorClass} transition-[width] duration-500 ease-out`}
-                style={{ width: `${m.target !== undefined ? pct(m.displayValue, m.target) : 100}%` }}
+                className={`block h-full w-full rounded-full ${m.colorClass} transition-transform duration-200 ease-out`}
+                style={{ transform: `translateX(${m.target !== undefined ? pct(m.displayValue, m.target) - 100 : 0}%)` }}
               />
             </span>
           ))}
@@ -250,6 +251,7 @@ export default function DashboardTotalsArcCard({
   totals: DashboardTotals;
   targets: DashboardTotals | null;
 }) {
+  const reducedMotion = useReducedMotion();
   const { unit: energyUnit } = useEnergyUnit();
   const { view: defaultView } = useMacroView();
   const firstMode: ArcMode = defaultView === "consumed" ? "total" : "remaining";
@@ -266,7 +268,7 @@ export default function DashboardTotalsArcCard({
   function goTo(p: 0 | 1) {
     const el = scrollerRef.current;
     if (!el) return;
-    el.scrollTo({ left: p * el.clientWidth, behavior: "smooth" });
+    el.scrollTo({ left: p * el.clientWidth, behavior: reducedMotion ? "auto" : "smooth" });
   }
 
   if (!targets) {
@@ -302,10 +304,11 @@ export default function DashboardTotalsArcCard({
               key={p}
               onClick={() => goTo(p)}
               aria-label={(p === 0 ? firstMode : secondMode) === "remaining" ? "Show remaining" : "Show consumed"}
-              className="p-1 -m-1"
+              aria-pressed={page === p}
+              className="min-w-11 min-h-11 flex items-center justify-center active:opacity-60"
             >
               <span
-                className={`block h-1.5 rounded-full transition-all duration-300 ${page === p ? "w-4 bg-accent" : "w-1.5 bg-dashboardTrack"}`}
+                className={`block h-1.5 rounded-full transition-colors duration-150 ${page === p ? "w-4 bg-accent" : "w-1.5 bg-dashboardTrack"}`}
               />
             </button>
           ))}

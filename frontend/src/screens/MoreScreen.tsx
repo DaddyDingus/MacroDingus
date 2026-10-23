@@ -7,6 +7,7 @@ import { useCoachStatus, useSaveProfile } from "../api/coach";
 import { useTheme, THEME_CATALOG } from "../lib/theme";
 import { useEnergyUnit, energyUnitLabel, type EnergyUnit } from "../lib/energyUnit";
 import { useWeightUnit, type WeightUnit } from "../lib/weightUnit";
+import { nameInitial } from "../lib/nameInitial";
 import { useMacroView, type MacroView } from "../lib/macroView";
 import { staggerStyle } from "../lib/stagger";
 import ClearAccountDataSheet from "../components/ClearAccountDataSheet";
@@ -65,7 +66,7 @@ export default function MoreScreen() {
   let block = 0;
   const name = authStatus.data?.user?.name ?? "";
   const isAdmin = authStatus.data?.user?.role === "admin";
-  const initial = name.trim().charAt(0).toUpperCase() || "?";
+  const initial = nameInitial(name);
   const profile = coachStatus.data?.profile ?? null;
   const selectedTheme = THEME_CATALOG.find((t) => t.id === theme)!;
   const lastBackupLabel = backupStatus.data?.lastBackupAt
@@ -132,20 +133,20 @@ export default function MoreScreen() {
             className="absolute inset-0 opacity-40"
             style={{ background: "radial-gradient(circle at 80% 15%, rgba(216,150,255,0.3), transparent 60%)" }}
           />
-          <div className="relative px-4 py-4 flex items-center gap-3">
+          <div className="relative px-4 py-4 flex flex-wrap items-center gap-3">
             <span className="shrink-0 w-12 h-12 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent text-lg font-semibold">
               {initial}
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-base font-semibold truncate">{name || "—"}</p>
-              <p className="text-xs text-muted mt-0.5 flex items-center gap-1.5">
+            <div className="min-w-[4rem] flex-1">
+              <p className="text-base font-semibold [overflow-wrap:anywhere]">{name || "—"}</p>
+              <p className="text-xs text-muted mt-0.5 flex flex-wrap items-center gap-1.5">
                 {isAdmin && <ShieldCheck size={12} className="text-accent" />}
                 {isAdmin ? "Administrator account" : "Member account"}
               </p>
             </div>
             <button
               onClick={() => logout.mutate()}
-              className="shrink-0 flex items-center gap-1.5 text-xs text-muted px-3 py-1.5 rounded-full border border-line active:bg-surface-raised"
+              className="min-h-[44px] shrink-0 flex items-center gap-1.5 text-xs text-muted px-3 py-1.5 rounded-full border border-line active:bg-surface-raised"
             >
               <LogOut size={13} strokeWidth={2} />
               Log out
@@ -160,15 +161,18 @@ export default function MoreScreen() {
             type="button"
             onClick={() => setAppearanceOpen((open) => !open)}
             aria-expanded={appearanceOpen}
+            aria-controls="appearance-options"
             /* Border is always 1px and only changes *color* on toggle — a
                border that appears and disappears changes the header's height
                by a pixel, which the collapse animation then has to fight
                (same reasoning as CollapsibleCard's own header). */
-            className={`w-full px-4 py-2.5 flex items-center gap-2 text-left active:bg-surface-raised border-b transition-colors duration-150 ${appearanceOpen ? "border-line" : "border-transparent"}`}
+            className={`w-full px-4 py-2.5 flex flex-wrap items-center gap-2 text-left active:bg-surface-raised border-b transition-colors duration-150 ${appearanceOpen ? "border-line" : "border-transparent"}`}
           >
-            <Palette size={15} strokeWidth={2} className="text-muted shrink-0" />
-            <span className="text-sm font-medium flex-1">Appearance</span>
-            <span className="flex items-center gap-2 min-w-0">
+            <span className="flex items-center gap-2 flex-1 basis-[8rem] min-w-0 max-w-full">
+              <Palette size={15} strokeWidth={2} className="text-muted shrink-0" />
+              <span className="text-sm font-medium min-w-0 [overflow-wrap:anywhere]">Appearance</span>
+            </span>
+            <span className="flex items-center gap-2 min-w-0 max-w-full">
               <span className="w-4 h-4 rounded-full border border-line shrink-0" style={{ backgroundColor: selectedTheme.swatch }} />
               <span className="text-xs text-muted truncate max-w-32">{selectedTheme.label}</span>
               <ChevronDown
@@ -184,6 +188,9 @@ export default function MoreScreen() {
               simply snapped. The inner wrapper must keep overflow-hidden or
               the rows spill out of the zero-height track while collapsed. */}
           <div
+            id="appearance-options"
+            aria-hidden={!appearanceOpen}
+            ref={(node) => { if (node) node.inert = !appearanceOpen; }}
             className="grid transition-[grid-template-rows] duration-200 ease-out"
             style={{ gridTemplateRows: appearanceOpen ? "1fr" : "0fr" }}
           >
@@ -192,6 +199,7 @@ export default function MoreScreen() {
                 <button
                   key={t.id}
                   onClick={() => setTheme(t.id)}
+                  aria-pressed={theme === t.id}
                   className="w-full flex items-center gap-3 px-4 py-2.5 border-b border-line/60 last:border-b-0 text-left active:bg-surface-raised"
                 >
                   <span
@@ -220,14 +228,15 @@ export default function MoreScreen() {
 
         <section className="tile-enter border border-line bg-surface rounded-2xl overflow-hidden" style={staggerStyle(block++, 60, 5)}>
           <SectionHeader icon={<Ruler size={15} strokeWidth={2} className="text-muted" />} label="Units" />
-          <div className="px-4 py-2.5 flex items-center justify-between border-b border-line/60">
+          <div className="px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between border-b border-line/60">
             <span className="text-sm">Energy unit</span>
-            <div className="flex rounded-full border border-line overflow-hidden text-xs">
+            <div className="flex flex-wrap max-w-full rounded-full border border-line overflow-hidden text-xs">
               {ENERGY_UNITS.map((u) => (
                 <button
                   key={u}
                   onClick={() => setEnergyUnit(u)}
-                  className={`px-2.5 py-1 ${energyUnit === u ? "bg-accent" : "text-muted"}`}
+                  aria-pressed={energyUnit === u}
+                  className={`min-h-[44px] min-w-[44px] px-2.5 py-1 active:opacity-60 ${energyUnit === u ? "bg-accent" : "text-muted"}`}
                   style={energyUnit === u ? { color: "#0B1210" } : undefined}
                 >
                   {energyUnitLabel(u)}
@@ -235,14 +244,15 @@ export default function MoreScreen() {
               ))}
             </div>
           </div>
-          <div className="px-4 py-2.5 flex items-center justify-between border-b border-line/60">
+          <div className="px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between border-b border-line/60">
             <span className="text-sm">Weight unit</span>
-            <div className="flex rounded-full border border-line overflow-hidden text-xs">
+            <div className="flex flex-wrap max-w-full rounded-full border border-line overflow-hidden text-xs">
               {WEIGHT_UNITS.map((u) => (
                 <button
                   key={u}
                   onClick={() => setWeightUnit(u)}
-                  className={`px-2.5 py-1 ${weightUnit === u ? "bg-accent" : "text-muted"}`}
+                  aria-pressed={weightUnit === u}
+                  className={`min-h-[44px] min-w-[44px] px-2.5 py-1 active:opacity-60 ${weightUnit === u ? "bg-accent" : "text-muted"}`}
                   style={weightUnit === u ? { color: "#0B1210" } : undefined}
                 >
                   {u}
@@ -250,17 +260,18 @@ export default function MoreScreen() {
               ))}
             </div>
           </div>
-          <div className="px-4 py-2.5 flex items-center justify-between">
+          <div className="px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between">
             <span className="min-w-0 flex-1 pr-3">
               <span className="block text-sm">Default macro view</span>
               <span className="block text-xs text-muted">Left page of every swipeable macro bar</span>
             </span>
-            <div className="flex rounded-full border border-line overflow-hidden text-xs shrink-0">
+            <div className="flex flex-wrap max-w-full rounded-full border border-line overflow-hidden text-xs shrink-0">
               {MACRO_VIEWS.map((v) => (
                 <button
                   key={v}
                   onClick={() => setMacroView(v)}
-                  className={`px-2.5 py-1 ${macroView === v ? "bg-accent" : "text-muted"}`}
+                  aria-pressed={macroView === v}
+                  className={`min-h-[44px] min-w-[44px] px-2.5 py-1 active:opacity-60 ${macroView === v ? "bg-accent" : "text-muted"}`}
                   style={macroView === v ? { color: "#0B1210" } : undefined}
                 >
                   {MACRO_VIEW_LABELS[v]}
@@ -278,10 +289,10 @@ export default function MoreScreen() {
               Passwords are managed in Authentik — see Household below. */}
           <button
             onClick={() => setShowRenameSheet(true)}
-            className="w-full flex items-center justify-between px-4 py-2.5 text-left active:bg-surface-raised"
+            className="w-full flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 text-left active:bg-surface-raised"
           >
             <span className="text-sm">Rename account</span>
-            <span className="flex items-center gap-1 text-sm text-muted">
+            <span className="min-w-0 flex items-center gap-1 text-sm text-muted [overflow-wrap:anywhere]">
               {name}
               <ChevronRight size={16} strokeWidth={2.5} className="text-muted shrink-0" />
             </span>
@@ -310,7 +321,7 @@ export default function MoreScreen() {
               { kind: "pwa" as const, label: "Progressive web app", detail: "Open or install in a browser", icon: Globe2 },
               { kind: "apk" as const, label: "Android app", detail: "Download the latest APK", icon: Smartphone },
             ]).map(({ kind, label, detail, icon: Icon }) => (
-              <div key={kind} className="px-4 py-2.5 flex items-center gap-3 border-b border-line/60 last:border-b-0">
+              <div key={kind} className="px-4 py-2.5 flex flex-wrap items-center gap-3 border-b border-line/60 last:border-b-0">
                 <span className="w-9 h-9 shrink-0 rounded-xl bg-accent/10 text-accent flex items-center justify-center">
                   <Icon size={17} strokeWidth={2} />
                 </span>
@@ -321,7 +332,7 @@ export default function MoreScreen() {
                 <button
                   type="button"
                   onClick={() => void shareApp(kind)}
-                  className="min-h-10 shrink-0 flex items-center gap-1.5 text-xs font-medium text-accent px-3 rounded-full border border-accent/25 bg-accent/5 active:scale-95 transition-all duration-200"
+                  className="min-h-10 shrink-0 flex items-center gap-1.5 text-xs font-medium text-accent px-3 rounded-full border border-accent/25 bg-accent/5 active:scale-95 transition-[transform,background-color,border-color,color,opacity] duration-200"
                 >
                   {sharedLink === kind ? <Check size={13} /> : <Share2 size={13} />}
                   {sharedLink === kind ? "Copied" : "Share"}
@@ -346,7 +357,7 @@ export default function MoreScreen() {
             </button>
             <button
               onClick={() => setShowBodyProfileSheet(true)}
-              className="w-full flex items-center justify-between px-4 py-2.5 text-left active:bg-surface-raised"
+              className="w-full flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 text-left active:bg-surface-raised"
             >
               <span className="flex items-center gap-2 text-sm">
                 <Activity size={14} strokeWidth={2} className="text-muted" />
@@ -425,7 +436,7 @@ export default function MoreScreen() {
               type="button"
               onClick={() => runBackup.mutate()}
               disabled={runBackup.isPending}
-              className="shrink-0 flex items-center gap-1.5 text-xs text-muted px-3 py-1.5 rounded-full border border-line active:bg-surface-raised disabled:opacity-50"
+              className="min-h-[44px] shrink-0 flex items-center gap-1.5 text-xs text-muted px-3 py-1.5 rounded-full border border-line active:bg-surface-raised disabled:opacity-50"
             >
               <RefreshCw size={13} className={runBackup.isPending ? "animate-spin" : ""} />
               {runBackup.isPending ? "Backing up…" : "Back up now"}
@@ -444,7 +455,7 @@ export default function MoreScreen() {
           </button>
           <button
             onClick={() => restoreInputRef.current?.click()}
-            className="w-full flex items-center justify-between px-4 py-2.5 text-left active:bg-surface-raised"
+            className="w-full flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 text-left active:bg-surface-raised"
           >
             <span className="flex items-center gap-2 text-sm">
               <Upload size={14} strokeWidth={2} className="text-muted" />
@@ -473,7 +484,7 @@ export default function MoreScreen() {
             <button
               type="button"
               onClick={() => window.dispatchEvent(new Event(ANDROID_UPDATE_CHECK_EVENT))}
-              className="w-full flex items-center justify-between px-4 py-2.5 text-left active:bg-surface-raised"
+              className="w-full flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 text-left active:bg-surface-raised"
             >
               <span className="flex items-center gap-2 text-sm">
                 <Download size={14} strokeWidth={2} className="text-muted" />

@@ -29,6 +29,8 @@ import { usePlateState, type PlateItem } from "../lib/quickAddPlate";
 import { useEnergyUnit, kcalToUnit, unitToKcal, energyUnitLabel, formatEnergy, type EnergyUnit } from "../lib/energyUnit";
 import { useVisualViewportMetrics, type VisualViewportMetrics } from "../lib/useVisualViewportMetrics";
 import { useBackDismissDepth } from "../lib/useBackDismiss";
+import { useSheetFocus } from "../lib/useSheetFocus";
+import { useReducedMotion } from "../lib/useReducedMotion";
 import { lockBodyScroll, unlockBodyScroll } from "../lib/bodyScrollLock";
 import FoodIconAvatar from "./FoodIconAvatar";
 import CreateFoodForm from "./CreateFoodForm";
@@ -253,6 +255,9 @@ export default function AddFoodSheet({
   commitLabel?: string;
 }) {
   const [step, setStep] = useState<Step>("browse");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  useSheetFocus(dialogRef, "Add food", requestClose, open);
 
   useEffect(() => {
     if (open) prewarmBarcodeScanner();
@@ -474,7 +479,7 @@ export default function AddFoodSheet({
     previousViewportHeightRef.current = viewportHeight;
     const actionBar = actionBarRef.current;
 
-    if (!open || !isNativeApp || step !== "browse" || !actionBar) {
+    if (!open || !isNativeApp || step !== "browse" || !actionBar || reducedMotion) {
       actionBarViewportAnimationRef.current?.cancel();
       actionBarViewportAnimationRef.current = null;
       return;
@@ -506,7 +511,7 @@ export default function AddFoodSheet({
     animation.addEventListener("finish", () => {
       if (actionBarViewportAnimationRef.current === animation) actionBarViewportAnimationRef.current = null;
     }, { once: true });
-  }, [viewportHeight, open, isNativeApp, step]);
+  }, [viewportHeight, open, isNativeApp, step, reducedMotion]);
   useEffect(() => () => actionBarViewportAnimationRef.current?.cancel(), []);
   // The pinned header's real rendered height, measured rather than guessed —
   // it isn't a fixed single row (budget badges only show once targets have
@@ -1347,6 +1352,12 @@ export default function AddFoodSheet({
       // (detail/create/scan) still wants the normal opaque background
       // regardless of onPickItems, hence the `step === "browse"` half of
       // this check.
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Add food"
+      tabIndex={-1}
+      data-modal-panel
       className={`fixed inset-x-0 z-50 flex flex-col pb-[env(safe-area-inset-bottom)] page-enter ${
         step === "browse" && onPickItems ? "" : "bg-dashboardBg"
       }`}
@@ -1383,6 +1394,8 @@ export default function AddFoodSheet({
                   comment above). */}
               <div
                 className="absolute inset-0 overflow-y-auto"
+                aria-hidden={sheetExpanded}
+                ref={(node) => { if (node) node.inert = sheetExpanded; }}
                 style={{ paddingBottom: SHEET_COLLAPSED_PEEK_PX }}
               >
                 {!onPickItems ? (
@@ -1741,6 +1754,8 @@ export default function AddFoodSheet({
               ) : (
                 <div
                   className="grid transition-[grid-template-rows] duration-200 ease-out"
+                  aria-hidden={!sheetExpanded}
+                  ref={(node) => { if (node) node.inert = !sheetExpanded; }}
                   style={{ gridTemplateRows: sheetExpanded ? "1fr" : "0fr" }}
                 >
                   <div className="overflow-hidden">
@@ -2283,7 +2298,7 @@ function FoodRow({
       <button
         onClick={() => onQuickAdd(food)}
         aria-label={`Quick add ${food.name}`}
-        className="shrink-0 w-7 h-7 rounded-full bg-dashboardChip flex items-center justify-center text-white active:bg-white/20"
+        className="shrink-0 w-11 h-11 rounded-full bg-dashboardChip flex items-center justify-center text-white active:bg-white/20"
       >
         <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
       </button>

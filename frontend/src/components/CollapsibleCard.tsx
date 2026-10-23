@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useExpandable } from "../hooks/useExpandable";
 
 // The outer "History"/"Recent days" show-hide card used by WeightDetailScreen,
@@ -19,6 +19,7 @@ export default function CollapsibleCard({
   children: ReactNode;
 }) {
   const { open, toggle, ref } = useExpandable(defaultOpen);
+  const contentId = useId();
 
   return (
     <div ref={ref} className={`border border-line bg-surface rounded-2xl overflow-hidden ${className}`}>
@@ -36,11 +37,14 @@ export default function CollapsibleCard({
           reported as the card having a "thick line" along its bottom.
           Kept at 1px transparent rather than dropped so toggling only
           changes a color, never the card's height. */}
-      <button onClick={toggle} aria-expanded={open} className={`w-full px-4 py-2.5 flex items-center justify-between text-left border-b transition-colors duration-150 ${open ? "border-line" : "border-transparent"}`}>
+      <button onClick={toggle} aria-expanded={open} aria-controls={contentId} className={`w-full px-4 py-2.5 flex items-center justify-between text-left border-b transition-colors duration-150 ${open ? "border-line" : "border-transparent"}`}>
         <span className="text-[11px] tracking-widest uppercase text-muted">{label}</span>
         <span className="text-xs text-accent">{open ? "Hide" : "Show"}</span>
       </button>
       <div
+        id={contentId}
+        aria-hidden={!open}
+        ref={(node) => { if (node) node.inert = !open; }}
         className="grid transition-[grid-template-rows] duration-150 ease-out"
         style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
       >

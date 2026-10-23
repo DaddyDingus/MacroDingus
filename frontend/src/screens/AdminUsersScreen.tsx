@@ -7,6 +7,7 @@ import { useAuthStatus } from "../api/auth";
 import DeleteAccountSheet from "../components/DeleteAccountSheet";
 import { formatDayLabel } from "../lib/date";
 import { staggerStyle } from "../lib/stagger";
+import { nameInitial } from "../lib/nameInitial";
 
 function formatSeen(value: string | null): string {
   if (!value) return "Never opened the app";
@@ -32,7 +33,7 @@ function Badge({ label, tone }: { label: string; tone: "accent" | "warn" | "mute
         : "text-muted border-line";
   return (
     <span
-      className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full border ${styles}`}
+      className={`shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded-full border ${styles}`}
       style={tone === "warn" ? { color: "#D95926", background: "rgba(217,89,38,0.12)" } : undefined}
     >
       {label}
@@ -65,11 +66,11 @@ export default function AdminUsersScreen() {
         ) : (
           <>
             <section className="tile-enter border border-line bg-surface rounded-2xl p-4" style={staggerStyle(block++, 60, 5)}>
-              <div className="flex items-start gap-3">
+              <div className="flex flex-wrap items-start gap-3">
                 <span className="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shrink-0">
                   <ShieldCheck size={20} />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 max-w-full flex-1 basis-[8rem] [overflow-wrap:anywhere]">
                   <p className="text-sm font-semibold">Authentik owns who can sign in</p>
                   <p className="text-xs text-muted mt-1 leading-relaxed">
                     Accounts here are created automatically the first time someone signs in with Authentik. Names,
@@ -96,6 +97,12 @@ export default function AdminUsersScreen() {
               <ScreenErrorState title="Couldn't load accounts" retrying={accounts.isFetching} onRetry={() => void accounts.refetch()} />
             )}
 
+            {setAccess.isError && (
+              <p role="alert" className="rounded-xl border border-protein/30 bg-protein/10 px-4 py-3 text-sm text-protein">
+                Couldn't change account access. {setAccess.error instanceof Error ? setAccess.error.message : "Please try again."}
+              </p>
+            )}
+
             {accounts.data?.users.map((user) => {
               const blocked = Boolean(user.disabledAt);
               return (
@@ -110,16 +117,16 @@ export default function AdminUsersScreen() {
                         blocked ? "border-line text-muted bg-surface-raised" : "bg-accent/15 border-accent/40 text-accent"
                       }`}
                     >
-                      {user.name.trim().charAt(0).toUpperCase() || "?"}
+                      {nameInitial(user.name)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="text-sm font-semibold truncate">{user.name}</p>
+                        <p className="text-sm font-semibold [overflow-wrap:anywhere]">{user.name}</p>
                         {user.isSelf && <Badge label="You" tone="accent" />}
                         {user.role === "admin" && <Badge label="Admin" tone="muted" />}
                         {blocked && <Badge label="Blocked" tone="warn" />}
                       </div>
-                      <p className="text-xs text-muted mt-0.5 truncate">{activityLine(user)}</p>
+                      <p className="text-xs text-muted mt-0.5 [overflow-wrap:anywhere]">{activityLine(user)}</p>
                       <p className="text-[11px] text-muted mt-0.5 truncate">{formatSeen(user.lastSeenAt)}</p>
                     </div>
                   </div>
@@ -129,25 +136,25 @@ export default function AdminUsersScreen() {
                       matching name. Worth stating plainly rather than showing
                       an ambiguous "not linked". */}
                   {!user.authentikLinked && (
-                    <p className="px-4 pb-3 text-[11px] text-muted leading-relaxed">
+                    <p className="px-4 pb-3 text-[11px] text-muted leading-relaxed [overflow-wrap:anywhere]">
                       Not linked to Authentik yet — the next person to sign in as “{user.name}” will take over this
                       account and its data.
                     </p>
                   )}
 
                   {!user.isSelf && (
-                    <div className="border-t border-line flex">
+                    <div className="border-t border-line flex flex-wrap">
                       <button
                         onClick={() => setAccess.mutate({ id: user.id, disabled: !blocked })}
                         disabled={setAccess.isPending}
-                        className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-medium active:bg-surface-raised disabled:opacity-50"
+                        className="min-h-11 min-w-0 flex-1 flex flex-wrap items-center justify-center gap-1.5 px-2 py-2.5 text-xs font-medium active:bg-surface-raised disabled:opacity-50"
                       >
                         {blocked ? <Undo2 size={14} /> : <Ban size={14} />}
                         {blocked ? "Allow" : "Block"}
                       </button>
                       <button
                         onClick={() => setPendingDelete(user)}
-                        className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-medium border-l border-line active:bg-surface-raised"
+                        className="min-h-11 min-w-0 flex-1 flex flex-wrap items-center justify-center gap-1.5 px-2 py-2.5 text-xs font-medium border-l border-line active:bg-surface-raised"
                         style={{ color: "#D95926" }}
                       >
                         <Trash2 size={14} />

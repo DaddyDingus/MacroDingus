@@ -25,12 +25,12 @@ export default function StatTile({
   valueClassName?: string;
 }) {
   return (
-    <div className="flex items-center gap-4 border border-line bg-surface rounded-2xl p-4">
+    <div className="flex flex-wrap items-center gap-4 border border-line bg-surface rounded-2xl p-4">
       <div className="w-20 shrink-0 flex flex-col items-center justify-center text-center">
         <p className={`tabular font-medium tracking-tight ${value === "—" ? "text-muted" : ""} ${valueClassName}`}>{value}</p>
         {unit && <p className="text-xs text-muted mt-0.5">{unit}</p>}
       </div>
-      <div className="min-w-0">
+      <div className="min-w-0 max-w-full flex-1 basis-[8rem] [overflow-wrap:anywhere]">
         <p className="text-[11px] tracking-widest uppercase text-muted">{label}</p>
         <p className="text-xs text-muted mt-1">{description}</p>
       </div>

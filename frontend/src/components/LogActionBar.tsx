@@ -177,6 +177,8 @@ export default function LogActionBar({
         className={`fixed inset-x-0 z-[35] transition-transform duration-200 ease-out ${
           show ? "translate-y-0" : "translate-y-full pointer-events-none"
         }`}
+        aria-hidden={!show}
+        ref={(node) => { if (node) node.inert = !show; }}
         style={{ bottom: navHeight }}
       >
         {!pendingSheet && operationError && <p role="alert" className="border-t border-dashboardDivider bg-dashboardBg px-4 py-2 text-sm text-red-400">{operationError}</p>}

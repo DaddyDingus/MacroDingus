@@ -90,12 +90,12 @@ const TimeBlockGroup = memo(function TimeBlockGroup({
     // themselves stay visually untouched by group selection (see selected
     // prop below) — only a genuinely single-selected entry gets its own wash.
     <div
-      className={`rounded-2xl -mx-2 px-2 -my-2 py-2 border transition-all duration-150 ${
+      className={`rounded-2xl -mx-2 px-2 -my-2 py-2 border transition-[transform,background-color,border-color,color,opacity] duration-150 ${
         groupSelected ? "bg-accent/[0.08] border-accent/15" : "border-transparent"
       }`}
     >
-      <div className="flex items-center gap-2">
-        <div className="shrink-0 min-w-0 flex items-center gap-2.5 text-xs text-muted tabular px-1 py-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 max-w-full flex flex-wrap items-center gap-2.5 text-xs text-muted tabular px-1 py-1.5">
           {/* Letter-prefix (P119, not 119P) to match MacroSummaryBar's own
               convention above — this pill and the sticky header used to
               disagree with each other on which side of the number the
@@ -129,7 +129,7 @@ const TimeBlockGroup = memo(function TimeBlockGroup({
             onClick={() => !isOrigin && onMergeInto(entries)}
             disabled={isOrigin}
             aria-label={isOrigin ? "Origin group" : "Move selected foods here"}
-            className={`shrink-0 p-1.5 -m-0.5 rounded-full transition-colors ${
+            className={`shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-colors ${
               isOrigin ? "text-white opacity-[0.15] pointer-events-none" : "text-muted hover:bg-white/5 active:text-white"
             }`}
           >
@@ -140,7 +140,7 @@ const TimeBlockGroup = memo(function TimeBlockGroup({
             type="button"
             onClick={() => onQuickAdd(entries)}
             aria-label="Add a food to this time"
-            className="shrink-0 p-1.5 -m-0.5 rounded-full text-muted hover:bg-white/5 active:text-white transition-colors"
+            className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-muted hover:bg-white/5 active:text-white transition-colors"
           >
             <Plus className="w-4 h-4" strokeWidth={2} />
           </button>
@@ -149,10 +149,10 @@ const TimeBlockGroup = memo(function TimeBlockGroup({
           type="button"
           onClick={() => onSelectGroup(entries)}
           aria-label="Select this time group"
-          className="relative z-10 shrink-0 w-[46px] flex items-center justify-center -my-1 py-1"
+          className="relative z-10 shrink-0 w-[46px] min-h-[44px] flex items-center justify-center"
         >
           <span
-            className={`text-[9px] font-semibold whitespace-nowrap rounded-full px-2 py-1 transition-all ${
+            className={`text-[9px] font-semibold whitespace-nowrap rounded-full px-2 py-1 transition-[transform,background-color,border-color,color,opacity] ${
               groupSelected ? "bg-accent text-white" : "bg-dashboardChip text-muted"
             }`}
           >

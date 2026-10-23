@@ -48,7 +48,8 @@ export default function ChartCard({
           type="button"
           onClick={gesture.toggleExpanded}
           aria-label={gesture.expanded ? "Collapse chart" : "Expand chart"}
-          className="flex items-center justify-center w-7 h-7 rounded-full border border-line text-muted shrink-0"
+          aria-expanded={gesture.expanded}
+          className="flex items-center justify-center w-11 h-11 rounded-full border border-line text-muted shrink-0 active:opacity-60"
         >
           <ChevronDown
             className="w-4 h-4 transition-transform duration-300"
@@ -56,7 +57,7 @@ export default function ChartCard({
           />
         </button>
       </div>
-      {legend && <div className="flex items-center justify-center gap-2 px-4 pt-3">{legend}</div>}
+      {legend && <div className="flex flex-wrap items-center justify-center gap-2 px-4 pt-3">{legend}</div>}
     </div>
   );
 }

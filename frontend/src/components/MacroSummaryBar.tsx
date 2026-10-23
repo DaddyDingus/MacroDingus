@@ -3,6 +3,7 @@ import { Flame } from "lucide-react";
 import type { Nutrition } from "../api/types";
 import { useEnergyUnit, kcalToUnit } from "../lib/energyUnit";
 import { useMacroView } from "../lib/macroView";
+import { useReducedMotion } from "../lib/useReducedMotion";
 
 export interface MacroTargets {
   calories: number;
@@ -40,11 +41,13 @@ type PageMode = "consumed" | "remaining";
 // DashboardTotalsArcCard's remaining mode) — the bar drains toward empty as
 // the day fills up, rather than filling like the consumed page does.
 function MacroPage({
+  active = true,
   mode,
   totals,
   targets,
   energyUnit,
 }: {
+  active?: boolean;
   mode: PageMode;
   totals: Nutrition;
   targets: MacroTargets | null;
@@ -68,7 +71,7 @@ function MacroPage({
     // buffer below gives that rounding error somewhere harmless to land —
     // dead space it clips in this same box, still short of the real seam —
     // instead of needing the clip to be pixel-perfect at the seam itself.
-    <div className="w-full shrink-0 overflow-hidden" style={{ scrollSnapAlign: "center" }}>
+    <div aria-hidden={!active} className="w-full shrink-0 overflow-hidden" style={{ scrollSnapAlign: "center" }}>
     {/* grid-cols-4 again (flex-with-natural-widths tried 2026-08-06, reverted
         same day) — natural-width items fixed the text-clipping problem but
         left every bar a different length purely because of digit count (a
@@ -115,7 +118,7 @@ function MacroPage({
           // screen); the flame/letter convention isn't new here either — the
           // food log's own per-group totals badge (TimeBlockGroup) already
           // marks calories with the same flame icon and P/F/C suffixes.
-          <div key={m.key} className="min-w-0 flex flex-col items-center text-center" aria-label={m.label}>
+          <div key={m.key} role="group" className="min-w-0 flex flex-col items-center text-center" aria-label={`${m.label}: ${fmt(displayValue, decimals)} ${m.key === "calories" ? energyUnit : "grams"} ${mode === "consumed" || !targets ? "consumed" : over ? "over target" : "remaining"}${targets && mode === "consumed" ? `, target ${fmt(displayTarget, decimals)}` : ""}`}>
             {/* No w-full/truncate here — see this function's own top
                 comment. The bar below is what needs the equal width; this
                 row just centers on it and is allowed to spill over on an
@@ -140,8 +143,8 @@ function MacroPage({
             </p>
             <span className="block h-1 w-full rounded-full bg-dashboardTrack overflow-hidden mt-1.5">
               <span
-                className="block h-full rounded-full transition-[width] duration-500 ease-out"
-                style={{ width: `${pct(barValue, target)}%`, backgroundColor: m.color }}
+                className="block h-full w-full rounded-full transition-transform duration-200 ease-out"
+                style={{ transform: `translateX(${pct(barValue, target) - 100}%)`, backgroundColor: m.color }}
               />
             </span>
           </div>
@@ -170,6 +173,7 @@ function MacroPage({
 // rather than hand-rolled pointer-drag math — momentum/rubber-band and the
 // "smooth" glide between pages come from the browser for free.
 export default function MacroSummaryBar({ totals, targets }: { totals: Nutrition; targets: MacroTargets | null }) {
+  const reducedMotion = useReducedMotion();
   const { unit: energyUnit } = useEnergyUnit();
   const { view: defaultView } = useMacroView();
   const firstMode: PageMode = defaultView;
@@ -190,7 +194,7 @@ export default function MacroSummaryBar({ totals, targets }: { totals: Nutrition
   function goTo(p: 0 | 1) {
     const el = scrollerRef.current;
     if (!el) return;
-    el.scrollTo({ left: p * el.clientWidth, behavior: "smooth" });
+    el.scrollTo({ left: p * el.clientWidth, behavior: reducedMotion ? "auto" : "smooth" });
   }
 
   return (
@@ -229,8 +233,8 @@ export default function MacroSummaryBar({ totals, targets }: { totals: Nutrition
         className="flex overflow-x-auto no-scrollbar overscroll-x-contain py-2 select-none"
         style={{ scrollSnapType: "x mandatory", touchAction: "pan-x" }}
       >
-        <MacroPage mode={firstMode} totals={totals} targets={targets} energyUnit={energyUnit} />
-        <MacroPage mode={secondMode} totals={totals} targets={targets} energyUnit={energyUnit} />
+        <MacroPage active={page === 0} mode={firstMode} totals={totals} targets={targets} energyUnit={energyUnit} />
+        <MacroPage active={page === 1} mode={secondMode} totals={totals} targets={targets} energyUnit={energyUnit} />
       </div>
       <div className="flex justify-center gap-1.5 mt-1">
         {([0, 1] as const).map((p) => (
@@ -238,10 +242,11 @@ export default function MacroSummaryBar({ totals, targets }: { totals: Nutrition
             key={p}
             onClick={() => goTo(p)}
             aria-label={(p === 0 ? firstMode : secondMode) === "remaining" ? "Show remaining" : "Show consumed"}
-            className="p-1 -m-1"
+            aria-pressed={page === p}
+            className="min-w-11 min-h-11 flex items-center justify-center active:opacity-60"
           >
             <span
-              className={`block h-1.5 rounded-full transition-all duration-300 ${page === p ? "w-4 bg-accent" : "w-1.5 bg-dashboardTrack"}`}
+              className={`block h-1.5 rounded-full transition-colors duration-150 ${page === p ? "w-4 bg-accent" : "w-1.5 bg-dashboardTrack"}`}
             />
           </button>
         ))}
