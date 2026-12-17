@@ -9,10 +9,12 @@ data/*.sqlite-*
 data/backups/
 data/.cookie-secret
 data/.revoked-sessions.json
+/data/secrets/
 data/photos/*
 !data/photos/.gitkeep
 .env
 tailscale-state/
+/macrodaddy-tailscale-state/
 android/.gradle/
 android/app/build/
 android/.signing-password
