@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useVisualViewportMetrics } from "../lib/useVisualViewportMetrics";
 import { useBackDismiss } from "../lib/useBackDismiss";
@@ -10,11 +10,8 @@ import { useSheetFocus } from "../lib/useSheetFocus";
 // short — the standard "flick it away" escape hatch native sheets have.
 const DISMISS_DISTANCE_PX = 100;
 const DISMISS_VELOCITY_PX_MS = 0.5;
-// Matches the transform transition's own duration below — the real onClose
-// (which unmounts this component from the caller's side) fires only after
-// this elapses, so the slide-down actually gets to play instead of being cut
-// off by an instant unmount.
-const CLOSE_ANIMATION_MS = 320;
+const SHEET_MOTION_MS = 220;
+const SHEET_EASING = "cubic-bezier(.22,1,.36,1)";
 
 // How far a pointer has to move before a press over the grabber (or over any
 // extra surface a caller spreads these handlers onto — a header row, an icon
@@ -107,12 +104,14 @@ export default function BottomSheet({
   // app) is exactly what this state exists to fix.
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
-  const closeTimerRef = useRef<number | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const exitViewport = useRef<{ height: number; offsetTop: number } | null>(null);
+  const dragHeight = useRef(1);
   const reducedMotion = useReducedMotion();
-  const animationMs = reducedMotion ? 0 : CLOSE_ANIMATION_MS;
+  const animationMs = reducedMotion ? 0 : SHEET_MOTION_MS;
   useSheetFocus(panelRef, ariaLabel, close);
   const dragStart = useRef<{ pointerId: number; y: number; time: number; captured: boolean } | null>(null);
   const { height: viewportHeight, offsetTop: viewportOffsetTop } = useVisualViewportMetrics();
@@ -132,18 +131,25 @@ export default function BottomSheet({
     // focused input is unmounted in the same render. Blur while the field is
     // still present, synchronously inside the user's dismiss gesture, so the
     // regular keyboard leaves together with the panel.
+    exitViewport.current = { height: viewportHeight, offsetTop: viewportOffsetTop };
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     closingRef.current = true;
+    setDragging(false);
     setClosing(true);
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null;
-      onCloseRef.current();
-    }, animationMs);
   }
 
-  useEffect(() => () => {
-    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
-  }, []);
+  useLayoutEffect(() => {
+    if (!closing) return;
+    let cancelled = false;
+    const finish = () => {
+      if (cancelled) return;
+      onCloseRef.current();
+    };
+    const animations = [panelRef.current, backdropRef.current].flatMap(node => node?.getAnimations() ?? []);
+    if (reducedMotion || !animations.length) finish();
+    else void Promise.allSettled(animations.map(animation => animation.finished)).then(finish);
+    return () => { cancelled = true; };
+  }, [closing, reducedMotion]);
 
   // Every consumer of this shell only ever mounts it while conceptually
   // "open" (conditionally rendered by the caller, e.g. `{open && <...Sheet
@@ -199,6 +205,7 @@ export default function BottomSheet({
     const distance = e.clientY - dragStart.current.y;
     if (!dragStart.current.captured && Math.abs(distance) > DRAG_COMMIT_THRESHOLD_PX) {
       dragStart.current.captured = true;
+      dragHeight.current = Math.max(1, panelRef.current?.offsetHeight ?? 1);
       e.currentTarget.setPointerCapture(e.pointerId);
       setDragging(true);
     }
@@ -306,6 +313,7 @@ export default function BottomSheet({
         if (currentY - armedAtY <= 0) return; // upward, or hasn't moved — real scroll's job
         active = true;
         armedAtY = currentY; // this move becomes the 0px start of the drag, not a jump
+        dragHeight.current = Math.max(1, panelRef.current?.offsetHeight ?? 1);
         setDragging(true);
         // Falls through: this is the move that must call preventDefault.
       }
@@ -382,13 +390,14 @@ export default function BottomSheet({
     // window.visualViewport keeps it matching the true visible area, and
     // panelClassName heights below are expressed as `%` of *this* wrapper
     // rather than viewport units so they inherit that same correctness.
-    <div className="fixed inset-x-0 z-50" style={{ top: viewportOffsetTop, height: viewportHeight }}>
+    <div className="fixed inset-x-0 z-50" style={{ top: exitViewport.current?.offsetTop ?? viewportOffsetTop, height: exitViewport.current?.height ?? viewportHeight }}>
       <div
+        ref={backdropRef}
         className={`absolute inset-0 ${backdropClassName} touch-none`}
         onClick={close}
         style={{
-          opacity: mounted && !closing ? 1 : 0,
-          transition: `opacity ${animationMs}ms ease-out`,
+          opacity: mounted && !closing ? Math.max(0, 1 - dragY / dragHeight.current) : 0,
+          transition: dragging ? "none" : `opacity ${animationMs}ms ${SHEET_EASING}`,
         }}
       />
       <div
@@ -400,8 +409,8 @@ export default function BottomSheet({
         data-bottom-sheet-panel
         className={`absolute inset-x-0 bottom-0 flex flex-col pointer-events-auto ${panelClassName}`}
         style={{
-          transform: !mounted ? "translateY(100%)" : closing ? "translateY(100%)" : `translateY(${dragY}px)`,
-          transition: !mounted || dragging ? "none" : `transform ${animationMs}ms cubic-bezier(0.2, 0, 0, 1)`,
+          transform: !mounted || closing ? "translateY(110%)" : `translateY(${dragY}px)`,
+          transition: !mounted || dragging ? "none" : `transform ${animationMs}ms ${SHEET_EASING}`,
           pointerEvents: closing ? "none" : undefined,
           outline: "none",
         }}
