@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+import { createMotionValue, type MotionValue } from "../motionValue.js";
 import LogWeightButton from "../components/LogWeightButton";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -36,7 +38,8 @@ export default function DashboardScreen() {
 
   const navigate = useNavigate();
   const [refreshing, setRefreshing] = useState(false);
-  const [pullProgress, setPullProgress] = useState(0);
+  const [motion] = useState(createMotionValue);
+  const setPullProgress = motion.set;
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [weightPromptOpen, setWeightPromptOpen] = useState(false);
@@ -129,9 +132,6 @@ export default function DashboardScreen() {
   const hasActiveGoal = status.data?.activeGoal != null;
   const goalPromptDismissed = status.data?.goalPromptDismissed ?? false;
   const hasWeightHistory = status.data?.trendWeightKg != null;
-  const directPullProgress = Math.min(pullProgress, 1.4);
-  const pullParked = refreshing || Boolean(refreshError);
-  const pullPhase = refreshError ? "error" : refreshing ? "refreshing" : pullProgress >= 1 ? "armed" : "pulling";
 
   function goToNewGoal() {
     if (hasWeightHistory) navigate("/strategy/new-goal");
@@ -140,23 +140,7 @@ export default function DashboardScreen() {
 
   return (
     <>
-      {createPortal(<div
-        className={`app-pull-refresh phase-${pullPhase}`}
-        style={{
-          "--pull-refresh-turn": `${directPullProgress * 220}deg`,
-          opacity: refreshing || pullProgress > 0.05 || refreshError ? 1 : 0,
-          transform: `translate3d(-50%, ${pullParked ? 0 : -6.5 + directPullProgress * 10.5}px, 0) scale(${pullParked ? 1 : 0.9 + Math.min(pullProgress, 1) * 0.1})`,
-          transition: pullParked ? "opacity 160ms ease, transform 160ms ease" : "none",
-        } as CSSProperties}
-        role="status"
-        aria-live="polite"
-      >
-        <span className="app-pull-refresh__icon"><RefreshCw size={14} strokeWidth={2} /></span>
-        <span>
-          {refreshError ?? (refreshing ? "Refreshing…" : pullProgress >= 1 ? "Release to refresh" : "Pull to refresh")}
-        </span>
-        {!refreshError && !refreshing && <i className="app-pull-refresh__progress" aria-hidden="true"><b style={{ width: `${Math.min(pullProgress, 1) * 100}%` }} /></i>}
-      </div>, document.body)}
+      <HomeRefreshIndicator motion={motion} refreshing={refreshing} refreshError={refreshError} />
       <div
         data-rubber-band-surface
         data-pull-to-refresh
@@ -283,4 +267,31 @@ export default function DashboardScreen() {
       </div>
     </>
   );
+}
+
+
+function HomeRefreshIndicator({ motion, refreshing, refreshError }: {
+  motion: MotionValue; refreshing: boolean; refreshError: string | null;
+}) {
+  const pullProgress = useSyncExternalStore(motion.subscribe, motion.read);
+  const directPullProgress = Math.min(pullProgress, 1.4);
+  const pullParked = refreshing || Boolean(refreshError);
+  const pullPhase = refreshError ? "error" : refreshing ? "refreshing" : pullProgress >= 1 ? "armed" : "pulling";
+  return createPortal(<div
+        className={`app-pull-refresh phase-${pullPhase}`}
+        style={{
+          "--pull-refresh-turn": `${directPullProgress * 220}deg`,
+          opacity: refreshing || pullProgress > 0.05 || refreshError ? 1 : 0,
+          transform: `translate3d(-50%, ${pullParked ? 0 : -6.5 + directPullProgress * 10.5}px, 0) scale(${pullParked ? 1 : 0.9 + Math.min(pullProgress, 1) * 0.1})`,
+          transition: pullParked ? "opacity 160ms ease, transform 160ms ease" : "none",
+        } as CSSProperties}
+        role="status"
+        aria-live="polite"
+      >
+        <span className="app-pull-refresh__icon"><RefreshCw size={14} strokeWidth={2} /></span>
+        <span>
+          {refreshError ?? (refreshing ? "Refreshing…" : pullProgress >= 1 ? "Release to refresh" : "Pull to refresh")}
+        </span>
+        {!refreshError && !refreshing && <i className="app-pull-refresh__progress" aria-hidden="true"><b style={{ transformOrigin: "left", transform: "scaleX(" + Math.min(pullProgress, 1) + ")" }} /></i>}
+      </div>, document.body);
 }
