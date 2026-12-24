@@ -1,5 +1,6 @@
 import { lazy, Suspense, useLayoutEffect } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import DiaryNotice from "./components/DiaryNotice";
 import { useAuthStatus } from "./api/auth";
 import { useCoachStatus } from "./api/coach";
 import LoginScreen from "./screens/LoginScreen";
@@ -88,7 +89,7 @@ export default function App() {
   if (status.isError && !status.data) {
     return (
       <ThemeProvider>
-        <ScreenErrorState fullScreen title="Couldn't connect to MacroDaddy" retrying={status.isFetching} onRetry={() => { void status.refetch(); }} />
+        <ScreenErrorState fullScreen title="Connect to open MacroDaddy" detail="Sign in once while connected to save your diary and foods on this device." retrying={status.isFetching} onRetry={() => { void status.refetch(); }} />
       </ThemeProvider>
     );
   }
@@ -111,6 +112,7 @@ export default function App() {
                 <ViewedDateProvider>
                   <BrowserRouter>
                     <NavVisibilityProvider>
+                      <DiaryNotice />
                       <AppRoutes />
                     </NavVisibilityProvider>
                   </BrowserRouter>

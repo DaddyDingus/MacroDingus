@@ -1,10 +1,12 @@
+import "../foundation-refresh.css";
+import { clearRefreshReceipt, refreshReceipt } from "../live-refresh.js";
 import { useSyncExternalStore } from "react";
 import { createMotionValue, type MotionValue } from "../motionValue.js";
 import LogWeightButton from "../components/LogWeightButton";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { RefreshCw, CalendarClock, X } from "lucide-react";
+import { CalendarClock, X } from "lucide-react";
 import { useDayLog } from "../api/logs";
 import { usePrograms } from "../api/programs";
 import { useCoachStatus, useIgnoreCheckin, useDismissGoalPrompt } from "../api/coach";
@@ -273,25 +275,51 @@ export default function DashboardScreen() {
 function HomeRefreshIndicator({ motion, refreshing, refreshError }: {
   motion: MotionValue; refreshing: boolean; refreshError: string | null;
 }) {
-  const pullProgress = useSyncExternalStore(motion.subscribe, motion.read);
-  const directPullProgress = Math.min(pullProgress, 1.4);
-  const pullParked = refreshing || Boolean(refreshError);
-  const pullPhase = refreshError ? "error" : refreshing ? "refreshing" : pullProgress >= 1 ? "armed" : "pulling";
-  return createPortal(<div
-        className={`app-pull-refresh phase-${pullPhase}`}
-        style={{
-          "--pull-refresh-turn": `${directPullProgress * 220}deg`,
-          opacity: refreshing || pullProgress > 0.05 || refreshError ? 1 : 0,
-          transform: `translate3d(-50%, ${pullParked ? 0 : -6.5 + directPullProgress * 10.5}px, 0) scale(${pullParked ? 1 : 0.9 + Math.min(pullProgress, 1) * 0.1})`,
-          transition: pullParked ? "opacity 160ms ease, transform 160ms ease" : "none",
-        } as CSSProperties}
-        role="status"
-        aria-live="polite"
-      >
-        <span className="app-pull-refresh__icon"><RefreshCw size={14} strokeWidth={2} /></span>
-        <span>
-          {refreshError ?? (refreshing ? "Refreshing…" : pullProgress >= 1 ? "Release to refresh" : "Pull to refresh")}
+  const progress = useSyncExternalStore(motion.subscribe, motion.read);
+  const failure = refreshError;
+  const [notice, setNotice] = useState(refreshReceipt);
+  const noticeMs = notice?.success === "Up to date" ? 1800 : 3600;
+  useEffect(() => {
+    if (!notice) return;
+    clearRefreshReceipt();
+    const timer = window.setTimeout(() => setNotice(null), noticeMs);
+    return () => window.clearTimeout(timer);
+  }, [notice, noticeMs]);
+  useEffect(() => {
+    if (progress > .05 || refreshing || failure) setNotice(null);
+  }, [progress, refreshing, failure]);
+  const error = failure || notice?.error;
+  const success = notice?.success;
+  if (!refreshing && progress <= 0.05 && !error && !success) return null;
+  const armed = progress >= 1;
+  const phase = success ? "success" : error ? "error" : refreshing ? "refreshing" : armed ? "armed" : "pulling";
+  const label = success ?? error ?? (refreshing ? "Checking…" : armed ? "Release to refresh" : "Pull to refresh");
+  return createPortal(<aside
+      className={`foundation-refresh phase-${phase}`}
+      style={{ "--refresh-notice-duration": noticeMs + "ms", "--pull-opacity": Math.min(1, progress * 2), "--pull-distance": `${(Math.min(progress, 1.4) - 1) * 18}px` } as CSSProperties}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {success || error ? <>
+          <circle cx="12" cy="12" r="11" fill="currentColor" stroke="none" />
+          <path stroke="#14141a" strokeWidth="2.4" d={success ? "M7 12l3.4 3.4L17 9" : "M12 7v6m0 4v.1"} />
+        </> : <>
+          <circle cx="12" cy="12" r="10" opacity=".24" />
+          <circle cx="12" cy="12" r="10" pathLength="100" strokeDasharray="100"
+            strokeDashoffset={refreshing ? 70 : 100 * (1 - Math.min(progress, 1))} transform="rotate(-90 12 12)" />
+          {!refreshing && <path d="M12 7.5v9m-4-4 4 4 4-4" />}
+        </>}
+      </svg>
+      {success && (
+        <span className="foundation-confetti" aria-hidden="true">
+          <i /><i /><i /><i /><i /><i /><i /><i />
         </span>
-        {!refreshError && !refreshing && <i className="app-pull-refresh__progress" aria-hidden="true"><b style={{ transformOrigin: "left", transform: "scaleX(" + Math.min(pullProgress, 1) + ")" }} /></i>}
-      </div>, document.body);
+      )}
+      <span>{label}</span>
+    </aside>,
+    document.body,
+  );
 }
+

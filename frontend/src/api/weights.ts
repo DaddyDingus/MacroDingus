@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { saveWeight } from "./deviceDiary";
 import { apiFetch } from "./client";
 
 export interface WeighIn {
@@ -49,7 +50,7 @@ export function useLogWeight() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { date: string; weightKg: number; bodyFatPercent?: number | null }) =>
-      apiFetch<WeighIn>("/weights", { method: "POST", body: JSON.stringify(input) }),
+      saveWeight(input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["weights"] });
       qc.invalidateQueries({ queryKey: ["coach"] });

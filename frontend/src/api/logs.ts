@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { addMeal, reviseMeal } from "./deviceDiary";
 import { apiFetch } from "./client";
 import type { DayLog, Food, LogEntry, Nutrition } from "./types";
 import { localIsoNoTz } from "../lib/date";
@@ -85,17 +86,7 @@ export function useAddLog(date: string) {
       unitType?: string;
       unitMeasureName?: string;
     }) =>
-      apiFetch<LogEntry>("/logs", {
-        method: "POST",
-        body: JSON.stringify({
-          date,
-          foodId: input.food.id,
-          quantityGrams: input.quantityGrams,
-          loggedAt: input.loggedAt ?? localIsoNoTz(),
-          unitType: input.unitType,
-          unitMeasureName: input.unitMeasureName,
-        }),
-      }),
+      addMeal(date, [input], input.loggedAt).then(result => result.entries[0]),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: ["logs", date] });
       const tempId = `temp-${crypto.randomUUID()}`;
@@ -146,14 +137,7 @@ export function useUpdateLogQuantity(date: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { id: string; quantityGrams: number; unitType?: string; unitMeasureName?: string }) =>
-      apiFetch<LogEntry>(`/logs/${input.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          quantityGrams: input.quantityGrams,
-          unitType: input.unitType,
-          unitMeasureName: input.unitMeasureName,
-        }),
-      }),
+      reviseMeal(date, input.id, input),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: ["logs", date] });
       const previous = qc.getQueryData<DayLog>(["logs", date])?.entries.find((entry) => entry.id === input.id);
@@ -202,19 +186,7 @@ export function useBulkAddLog(date: string) {
       entries: { food: Food; quantityGrams: number; unitType?: string; unitMeasureName?: string }[];
       loggedAt?: string;
     }) =>
-      apiFetch<{ entries: LogEntry[] }>("/logs/bulk", {
-        method: "POST",
-        body: JSON.stringify({
-          date,
-          loggedAt: input.loggedAt ?? localIsoNoTz(),
-          entries: input.entries.map((e) => ({
-            foodId: e.food.id,
-            quantityGrams: e.quantityGrams,
-            unitType: e.unitType,
-            unitMeasureName: e.unitMeasureName,
-          })),
-        }),
-      }),
+      addMeal(date, input.entries, input.loggedAt),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: ["logs", date] });
       const optimisticEntries: LogEntry[] = input.entries.map((e) => ({
@@ -323,7 +295,7 @@ export function useMoveLogEntries() {
 export function useDeleteLog(date: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiFetch<null>(`/logs/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => reviseMeal(date, id).then(() => null),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: ["logs", date] });
       const previous = qc.getQueryData<DayLog>(["logs", date])?.entries.find((entry) => entry.id === id);

@@ -1,0 +1,87 @@
+.foundation-refresh {
+  position: fixed; box-sizing: border-box;
+  top: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 10px);
+  left: 50%;
+  z-index: 1000;
+  transform: translate3d(-50%, 0, 0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(calc(100% - 32px), 360px);
+  min-height: 36px;
+  padding: 7px 14px 7px 9px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 24px;
+  background: #1c1c21;
+  color: #f6f5fc;
+  box-shadow: 0 5px 18px rgb(0 0 0 / 30%);
+  font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2;
+  letter-spacing: -.01em;
+  pointer-events: none;
+}
+.foundation-refresh svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: #d896ff;
+}
+.foundation-refresh:is(.phase-pulling,.phase-armed) span { min-width: 8.4em; text-align: center; }
+.foundation-refresh svg path { transform-origin: 12px 12px; }
+.foundation-refresh.phase-armed svg path { transform: rotate(180deg); }
+.foundation-refresh.phase-success svg { color: #62d899; }
+.foundation-refresh.phase-error svg { color: #ff8790; }
+/* A single burst around the check. Keep the label and build unobstructed. */
+.foundation-confetti { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .foundation-confetti {
+    display: block;
+    position: absolute;
+    left: 19px;
+    top: 50%;
+    color: #d896ff;
+  }
+  .foundation-confetti i {
+    position: absolute;
+    inset: -2px auto auto -1px;
+    width: 3px;
+    height: 6px;
+    border-radius: 1px;
+    background: currentColor;
+    opacity: 0;
+    animation: refresh-spark 500ms ease-out 120ms;
+  }
+  .foundation-confetti i:nth-child(1) { --x: -30px; --y: -15px; }
+  .foundation-confetti i:nth-child(2) { --x: -14px; --y: -25px; color: #ffd16e; }
+  .foundation-confetti i:nth-child(3) { --x: 1px; --y: -21px; color: #62d899; }
+  .foundation-confetti i:nth-child(4) { --x: 14px; --y: -24px; }
+  .foundation-confetti i:nth-child(5) { --x: -34px; --y: 5px; color: #7ecfff; }
+  .foundation-confetti i:nth-child(6) { --x: -22px; --y: 21px; color: #62d899; }
+  .foundation-confetti i:nth-child(7) { --x: -6px; --y: 28px; }
+  .foundation-confetti i:nth-child(8) { --x: 12px; --y: 22px; color: #ffd16e; }
+  .foundation-confetti i:nth-child(even) { animation-delay: 160ms; --spin: -130deg; }
+  @keyframes refresh-spark {
+    from { opacity: 0; transform: translate(0,0) scale(.4); }
+    18%, 54% { opacity: 1; }
+    72% { transform: translate(var(--x),var(--y)) rotate(var(--spin, 150deg)); }
+    to { opacity: 0; transform: translate(var(--x),calc(var(--y) + 5px)) rotate(calc(var(--spin, 150deg) + 50deg)) scale(.6); }
+  }
+  .foundation-refresh:is(.phase-pulling,.phase-armed) {
+    transform: translate3d(-50%,var(--pull-distance),0);
+    opacity: var(--pull-opacity);
+  }
+  .foundation-refresh:is(.phase-pulling,.phase-armed) svg path { transition: transform 180ms ease-out; }
+  .foundation-refresh.phase-refreshing { transition: transform 180ms ease-out; }
+  .foundation-refresh.phase-refreshing svg { animation: app-pull-spin .8s linear infinite; }
+  .foundation-refresh:is(.phase-success,.phase-error) { animation: app-pull-arrive 200ms ease-out; }
+  .foundation-refresh.phase-success { animation: app-pull-arrive 200ms ease-out, app-pull-leave 180ms ease-out calc(var(--refresh-notice-duration, 3600ms) - 180ms) forwards; }
+  @keyframes app-pull-spin { to { transform: rotate(360deg); } }
+  @keyframes app-pull-arrive { from { opacity: 0; transform: translate3d(-50%,-8px,0); } }
+  @keyframes app-pull-leave { to { opacity: 0; transform: translate3d(-50%,-6px,0); } }
+}

@@ -1,5 +1,11 @@
 # MacroDaddy foundation adoption
 
+## Installed web updates
+
+The device keeps an account-scoped diary. With a previously verified profile, opening the app during an outage can show saved data for up to 90 days. Sign in online first and allow favorites and recent foods to load. New meals from saved foods, single-item edits and weigh-ins are recorded locally, then sent while open under the original account. SQLite commits each receipt and its changes together. Rejected changes stay visible for review. Other operations, including server lookups, multi-item moves and coaching, require a connection. Unsynced changes are outside server backups.
+
+Use `npm run publish` at the project root. It builds and verifies the public file list in `foundation-web.txt` and checks the permanent Android fallback. The installed shell downloads compatible changes from its existing HTTPS origin and tries the complete build on the next launch. A failed first render restores the last working version. Browsers keep their own service worker. Change `compatibility` in `frontend/offline-web.json` when the frontend requires a new bridge or a breaking native contract. Install the resulting signed APK over the existing app to keep device data. Native and launcher changes also require an APK. Never copy a build or edit versions by hand.
+
 MacroDaddy implements DaddysVibe Mobile App Foundation version 8 as specified by `/home/daddydingus/stacks/daddysvibe/docs/MOBILE_APP_FOUNDATION.md`.
 
 Foundation v8 preserves the exact live top-edge colour across focus and applies native and web colours immediately so neither surface can lag and expose a transient seam. The compact app-themed APK update banner, shared publish gate, signing, backup, and exact live-APK verification remain mandatory. MacroDaddy's health integrations remain product-specific.

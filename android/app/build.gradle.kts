@@ -18,6 +18,13 @@ android {
     namespace = "net.daddysserver.macrotrack"
     compileSdk = 36
 
+    val webAssets = layout.buildDirectory.dir("generated/offlineAssets").get().asFile
+    sourceSets["main"].assets.srcDir(webAssets)
+    val buildOfflineApp by tasks.registering(Exec::class) {
+      workingDir("../../frontend")
+      commandLine("node", "offline-web.mjs", "--bundle", webAssets.resolve("web").absolutePath)
+    }
+    tasks.named("preBuild").configure { dependsOn(buildOfflineApp) }
     buildFeatures {
         buildConfig = true
     }

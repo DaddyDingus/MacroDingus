@@ -1,3 +1,4 @@
+import { refreshInstalled, rememberRefresh } from "../live-refresh.js";
 // A manual, guaranteed-effective escape hatch for PWA update staleness. The
 // service worker's own background update check (registerType: "autoUpdate"
 // in vite.config.ts, plus no-cache headers on sw.js/index.html — see
@@ -35,6 +36,7 @@ async function waitForHealthyBackend(): Promise<void> {
 
 export async function forceRefreshApp(): Promise<void> {
   await waitForHealthyBackend();
+  if (await refreshInstalled()) return;
   if ("serviceWorker" in navigator) {
     const registrations = await navigator.serviceWorker.getRegistrations();
     await Promise.all(registrations.map((r) => r.unregister()));
@@ -43,5 +45,6 @@ export async function forceRefreshApp(): Promise<void> {
     const keys = await caches.keys();
     await Promise.all(keys.map((k) => caches.delete(k)));
   }
+  rememberRefresh();
   window.location.reload();
 }

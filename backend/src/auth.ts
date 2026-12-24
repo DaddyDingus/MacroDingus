@@ -621,6 +621,9 @@ export async function registerAuth(app: FastifyInstance, dataDir: string) {
       await db.update(users).set({ lastSeenAt: new Date().toISOString() }).where(eq(users.id, userId));
     }
 
+    const expectedOwner = req.headers["x-macrodaddy-owner"];
+    if (expectedOwner !== undefined && expectedOwner !== userId)
+      return reply.code(412).send({ error: "Account changed. Reopen MacroDaddy." });
     req.userId = userId;
     const sessionToken = req.cookies[COOKIE_NAME]!;
     req.getGatewayAccessToken = () => gatewayAccessTokenForSession(sessionToken, session);

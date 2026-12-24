@@ -1,5 +1,11 @@
 # MacroDaddy deployment and recovery
 
+## Installed web updates
+
+The device keeps an account-scoped diary. With a previously verified profile, opening the app during an outage can show saved data for up to 90 days. Sign in online first and allow favorites and recent foods to load. New meals from saved foods, single-item edits and weigh-ins are recorded locally, then sent while open under the original account. SQLite commits each receipt and its changes together. Rejected changes stay visible for review. Other operations, including server lookups, multi-item moves and coaching, require a connection. Unsynced changes are outside server backups.
+
+Use `npm run publish` at the project root. It builds and verifies the public file list in `foundation-web.txt` and checks the permanent Android fallback. The installed shell downloads compatible changes from its existing HTTPS origin and tries the complete build on the next launch. A failed first render restores the last working version. Browsers keep their own service worker. Change `compatibility` in `frontend/offline-web.json` when the frontend requires a new bridge or a breaking native contract. Install the resulting signed APK over the existing app to keep device data. Native and launcher changes also require an APK. Never copy a build or edit versions by hand.
+
 MacroDaddy adopts DaddysVibe Mobile App Foundation v8. Its PWA and Android WebView use the same live Fastify deployment at `https://macrodaddy.tail984e80.ts.net`.
 
 This checklist is agent-owned. At the beginning of every task, inspect `.daddysvibe/setup.json` and automatically finish every available pending step. Ask the owner only for an unavailable credential, permission, off-server signing backup destination, or real-device confirmation. Use `npm run publish` for every user-facing release; never manually copy an APK into the runtime image.
@@ -56,33 +62,7 @@ The dedicated node is `macrodaddy.tail984e80.ts.net`. Preserve `macrodaddy-tails
 
 ## Build and deployment
 
-There is no root `package.json` and no formal test/lint suite.
-
-```bash
-cd backend && npm ci && npm run build
-cd ../frontend && npm ci && npm run build
-cd ..
-docker compose build
-docker compose up -d
-docker ps --filter name=macrotrack --filter name=macrodaddy-tailscale
-curl -fsS https://macrodaddy.tail984e80.ts.net/api/health
-```
-
-Docker Compose on this host requires the Docker Buildx CLI plugin. Web/server changes become live in the PWA and Android WebView after this deployment; do not rebuild the APK for web-only changes.
-
-For changes under `android/`, increment `versionCode` and `versionName` in `android/app/build.gradle.kts`, match `ANDROID_RELEASE` in `backend/src/index.ts`, then build with the permanent key:
-
-```bash
-cd android
-JAVA_HOME=/home/daddydingus/.local/share/jdks/temurin-17 \
-ANDROID_HOME=/home/daddydingus/Android/Sdk \
-/home/daddydingus/.gradle/wrapper/dists/gradle-9.1.0-bin/9agqghryom9wkf8r80qlhnts3/gradle-9.1.0/bin/gradle clean assembleRelease
-cd ..
-docker compose build && docker compose up -d
-curl -fsS https://macrodaddy.tail984e80.ts.net/api/android/version
-curl -fsSL 'https://macrodaddy.tail984e80.ts.net/api/android/apk?v=<version>' -o /tmp/macrodaddy.apk
-/home/daddydingus/Android/Sdk/build-tools/36.0.0/apksigner verify --verbose --print-certs /tmp/macrodaddy.apk
-```
+From the registered project root run `npm run publish`. The publisher builds both packages, verifies a fresh SQLite backup, signs native changes, deploys the container, and checks health, web assets and the versioned APK. The legacy Android package and signing key must be retained. The version is managed through `android/release.json`.
 
 Confirm the application ID and certificate fingerprint above before publishing. Test the installed APK's Authentik redirect, file picker/camera, external links, HTTPS download handoff, update/install flow, and Back behavior.
 

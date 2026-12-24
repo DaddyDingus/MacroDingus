@@ -72,22 +72,9 @@ No lint script or test suite — don't invent one. Type-check with each package'
 
 ## Web and Android workflow
 
-MacroDaddy now has a signed Android WebView shell in `android/` that loads the
-same live app from `https://macrodaddy.tail984e80.ts.net`. Ordinary frontend
-and backend work still ships through Docker and appears in the APK
-automatically; do not rebuild or ask the user to reinstall for web-only work.
-The existing refresh-app flow remains the stale-service-worker escape hatch.
+The APK contains permanent public assets. Compatible web releases are staged from the canonical origin, then activated at the next launch. Preserve browser-only Workbox updates. Use `npm run publish` for signed Android changes as well as ordinary web work. Only a new native contract, icon or Android change needs a new APK. Verify the permanent certificate and live bytes.
 
-Any change under `android/` or to native capabilities requires all of these:
-
-1. Increment `versionCode` and `versionName` in
-   `android/app/build.gradle.kts`, and match them in backend
-   `ANDROID_RELEASE`.
-2. Build the signed APK with:
-   `cd android && JAVA_HOME=/home/daddydingus/.local/share/jdks/temurin-17 ANDROID_HOME=/home/daddydingus/Android/Sdk /home/daddydingus/.gradle/wrapper/dists/gradle-9.1.0-bin/9agqghryom9wkf8r80qlhnts3/gradle-9.1.0/bin/gradle clean assembleRelease`
-3. Rebuild/restart Docker, which publishes that artifact at
-   `/api/android/apk`, and verify `/api/android/version` plus its signature.
-4. End the user handoff with a clickable cache-busted link such as
+End the user handoff with a clickable cache-busted link such as
    `[Download MacroDaddy vX.Y](https://macrodaddy.tail984e80.ts.net/api/android/apk?v=X.Y)`.
 
 Also provide the current clickable link whenever the user asks for the APK,
@@ -163,7 +150,7 @@ the same check — a working PWA proves nothing about the APK.
 
 **Sessions are opaque server-side rows, never identity-bearing cookies.** `mt_session` is a random 32-byte token; only its SHA-256 base64url hash enters SQLite. Every authenticated request resolves the row, enforces its unused-expiry and account access, rate-limits rolling renewal, and stamps `users.lastSeenAt` at most hourly. Account blocking deletes that user's local sessions immediately. Authentik back-channel logout revokes by immutable subject and/or OIDC session ID. Do not restore `.revoked-sessions.json` or signed self-contained session cookies; that file is obsolete migration residue only.
 
-Auth status is never persisted with the seven-day TanStack query cache and is always revalidated on mount. Persisting the explicit `authenticated: false` written by logout made a successful OIDC callback return to the same login screen despite its fresh session.
+Confirm the session on mount, reconnect and while open. Only network failures or server outages allow the last verified profile for 90 days. Keep every snapshot and pending change scoped by immutable user ID. Rejection or an account change locks that profile.
 
 Cookie deletion must repeat the same path, `Secure`, `HttpOnly`, and `SameSite=Lax` attributes used when setting both `mt_session` and `mt_oidc`. Production cookies are always Secure; local HTTP development deliberately relaxes only that attribute.
 
@@ -217,11 +204,11 @@ Standalone Quick Add embeds `DecimalKeypad` in its own sheet instead of opening 
 
 **`apiFetch` Content-Type** (`api/client.ts`): only attach `Content-Type: application/json` when the request has a body. Fastify hard-rejects a header-with-no-body (`FST_ERR_CTP_EMPTY_JSON_BODY`, 400). This was the actual cause of deletes silently reverting.
 
-**Service worker** (`vite.config.ts`): no `/api/` runtime caching. Workbox's Cache API throws on non-GET requests. TanStack Query's IndexedDB persistence (`idb-keyval`, `main.tsx`) covers offline/instant-reopen instead. Don't add a caching rule for `/api/` without scoping it to GET only.
+**Offline diary**: keep API responses out of Workbox. Only diary commands with a durable receipt, an original owner and a checked baseline may replay. Remote settings, account actions and coaching need a connection. Lost replies must never duplicate a meal. Preserve unsynced data across upgrades.
 
-**Storage and backups**: SQLite under `DATA_DIR` is the source of truth; browser IndexedDB is only a disposable seven-day query cache. The server creates online daily SQLite snapshots plus companion progress-photo trees under `DATA_DIR/backups` and retains 14. More → Data & backups exposes status and a manual trigger. Account JSON exports are portable but intentionally exclude progress-photo files and secret API keys. Full recovery requires all of `DATA_DIR`, preferably copied to another machine/disk; copy a live WAL database only with SQLite's online backup API or while the service is stopped.
+**Storage and backups**: SQLite under `DATA_DIR` is the source of truth; IndexedDB has the only copy of pending device changes until they sync. The server creates online daily SQLite snapshots plus companion progress-photo trees under `DATA_DIR/backups` and retains 14. More → Data & backups exposes status and a manual trigger. Account JSON exports are portable but intentionally exclude progress-photo files and secret API keys. Full recovery requires all of `DATA_DIR`, preferably copied to another machine/disk; copy a live WAL database only with SQLite's online backup API or while the service is stopped.
 
-**Transient deploy recovery**: the Tailscale sidecar stays up while the single app container is recreated, so it can briefly return a non-JSON 502/503/504. `apiFetch` retries only idempotent reads for that proxy-shaped failure; never extend this to mutations or JSON API errors. Dashboard's development refresh button waits for `/api/health` before deleting the service worker/caches, preserving the working app shell during a restart.
+**Transient deploy recovery**: the Tailscale sidecar stays up while the single app container is recreated, so it can briefly return a non-JSON 502/503/504. Authenticated reads can use saved data during an outage. Public reads retry transient proxy failures, and never extend this to mutations or JSON API errors. Dashboard's development refresh button waits for `/api/health` before deleting the service worker/caches, preserving the working app shell during a restart.
 
 **`loggedAt` timestamps**: stored as fake-UTC ISO strings that are actually local wall-clock time. Never parse through `Date`'s UTC conversion — it double-shifts by the browser's timezone offset. Extract hours/minutes via regex (`formatLogTime`, `minutesBetweenLoggedAt`).
 

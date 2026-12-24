@@ -52,11 +52,12 @@ class MainActivity : ComponentActivity() {
         private const val APK_MIME = "application/vnd.android.package-archive"
     }
 
+    private lateinit var shell: foundation.offline.OfflineShell
     private lateinit var webView: WebView
     private lateinit var rootContainer: FrameLayout
     private var currentSystemBarColor = Color.BLACK
     private val downloadManager by lazy { getSystemService(DownloadManager::class.java) }
-    private var awaitingInstallPermission = false
+    private lateinit var updateCard: foundation.updates.UpdateCard
     private var pendingWebPermission: PermissionRequest? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraOutputUri: Uri? = null
@@ -125,7 +126,9 @@ class MainActivity : ComponentActivity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = true
             addJavascriptInterface(NativeBridge(), "MacroTrackAndroid")
+            shell = foundation.offline.OfflineShell(this, APP_ORIGIN)
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = shell.shouldInterceptRequest(request)
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
                     val appHost = Uri.parse(APP_ORIGIN).host
@@ -203,8 +206,9 @@ class MainActivity : ComponentActivity() {
             insets
         }
         setContentView(rootContainer)
+        updateCard = foundation.updates.UpdateCard(this, rootContainer, UPDATE_PREFS, android.graphics.Color.parseColor("#d896ff"), ::startNativeUpdate)
         ViewCompat.requestApplyInsets(rootContainer)
-        if (!completeAndroidLogin(intent)) webView.loadUrl(APP_ORIGIN)
+        if (!completeAndroidLogin(intent)) webView.loadUrl(shell.startUrl())
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -301,9 +305,6 @@ class MainActivity : ComponentActivity() {
     private fun savedUpdateDownloadId(): Long =
         getSharedPreferences(UPDATE_PREFS, MODE_PRIVATE).getLong(UPDATE_DOWNLOAD_ID, -1L)
 
-    private fun saveUpdateDownloadId(id: Long) {
-        getSharedPreferences(UPDATE_PREFS, MODE_PRIVATE).edit().putLong(UPDATE_DOWNLOAD_ID, id).apply()
-    }
 
     private fun startNativeUpdate(url: String) {
         val uri = runCatching { Uri.parse(url) }.getOrNull()
@@ -311,8 +312,7 @@ class MainActivity : ComponentActivity() {
             showUpdateError("The update link is invalid.")
             return
         }
-        val previousId = savedUpdateDownloadId()
-        if (previousId >= 0) downloadManager.remove(previousId)
+        if (!updateCard.begin(url)) return
         File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), UPDATE_APK_PATH).delete()
 
         val request = DownloadManager.Request(uri)
@@ -321,42 +321,12 @@ class MainActivity : ComponentActivity() {
             .setMimeType(APK_MIME)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, UPDATE_APK_PATH)
-        val id = runCatching { downloadManager.enqueue(request) }.getOrElse {
-            showUpdateError("The update couldn't start. Check your connection and try again.")
-            return
-        }
-        saveUpdateDownloadId(id)
-        android.widget.Toast.makeText(this, "Downloading MacroDaddy update…", android.widget.Toast.LENGTH_LONG).show()
+        runCatching { downloadManager.enqueue(request) }
+            .onSuccess(updateCard::track)
+            .onFailure { updateCard.failed("Couldn’t start the download") }
     }
 
-    private fun installDownloadedUpdate(id: Long) {
-        val status = downloadManager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
-            if (!cursor.moveToFirst()) return
-            cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-        }
-        if (status == DownloadManager.STATUS_FAILED) {
-            saveUpdateDownloadId(-1L)
-            showUpdateError("The update download failed. Please try again.")
-            return
-        }
-        if (status != DownloadManager.STATUS_SUCCESSFUL) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            awaitingInstallPermission = true
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                data = Uri.parse("package:$packageName")
-            })
-            return
-        }
-        val apkUri = downloadManager.getUriForDownloadedFile(id) ?: run {
-            showUpdateError("Android couldn't open the downloaded update.")
-            return
-        }
-        saveUpdateDownloadId(-1L)
-        startActivity(Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkUri, APK_MIME)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        })
-    }
+    private fun installDownloadedUpdate(id: Long) = updateCard.refresh(id)
 
     private fun showUpdateError(message: String) {
         AlertDialog.Builder(this)
@@ -366,14 +336,6 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (awaitingInstallPermission && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())) {
-            awaitingInstallPermission = false
-            val id = savedUpdateDownloadId()
-            if (id >= 0) installDownloadedUpdate(id)
-        }
-    }
 
     override fun onDestroy() {
         fileCallback?.onReceiveValue(null)

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { checkAccount, diaryOwner, rejectAccount } from "./deviceDiary";
 import { apiFetch } from "./client";
 
 export interface AuthUser {
@@ -15,7 +16,9 @@ export interface AuthStatus {
 export function useAuthStatus() {
   return useQuery({
     queryKey: ["auth", "status"],
-    queryFn: () => apiFetch<AuthStatus>("/auth/status"),
+    queryFn: checkAccount,
+    refetchInterval: 20_000,
+    refetchOnReconnect: "always",
     // Authentication must never inherit the app-wide one-minute freshness
     // window. After an OIDC callback the browser returns to a brand-new app
     // runtime, but the persisted query cache can still contain the explicit
@@ -56,6 +59,9 @@ export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => apiFetch<{ ok: true }>("/auth/logout", { method: "POST" }),
-    onSuccess: () => qc.setQueryData(["auth", "status"], { authenticated: false }),
+    onSuccess: () => {
+      qc.clear();
+      rejectAccount(diaryOwner());
+    },
   });
 }

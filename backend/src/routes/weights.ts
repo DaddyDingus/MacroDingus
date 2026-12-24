@@ -23,7 +23,7 @@ const WEIGHT_SYNC_RELAY_KEY = (() => {
   }
 })();
 
-async function pushWeightSync(userId: string) {
+export async function pushWeightSync(userId: string) {
   if (!WEIGHT_SYNC_RELAY_URL || !WEIGHT_SYNC_USER_NAME || !WEIGHT_SYNC_RELAY_KEY) return;
   try {
     const [user] = await db.select().from(users).where(eq(users.id, userId));

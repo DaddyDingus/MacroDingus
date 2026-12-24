@@ -1,5 +1,6 @@
 {
   "foundationVersion": 8,
+  "offlineWeb": "frontend",
   "appName": "MacroDaddy",
   "slug": "macrodaddy",
   "origin": "https://macrodaddy.tail984e80.ts.net",
@@ -12,7 +13,7 @@
     "keystore": "android/macrotrack-release.jks",
     "passwordFile": "android/.signing-password",
     "keyAlias": "macrotrack",
-    "inputPaths": ["android/app/src", "android/app/build.gradle.kts", "android/build.gradle.kts", "frontend/public"],
+    "inputPaths": ["android/app/src", "android/app/build.gradle.kts", "android/build.gradle.kts", "frontend/public/icons", "frontend/public/favicon.png", "frontend/public/favicon.svg"],
     "publishCopies": []
   },
   "data": { "databasePath": "data/macrotrack.sqlite", "backupDir": "foundation-backups", "retention": 14 },

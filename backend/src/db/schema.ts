@@ -1,4 +1,4 @@
-import { sqliteTable, text, real, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { primaryKey, sqliteTable, text, real, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 // One household, a handful of people, each with their own log/weight/coaching
 // data. Seeded from the AUTH_USERS env var at boot (see auth.ts) rather than
@@ -155,6 +155,12 @@ export const recipeIngredients = sqliteTable("recipe_ingredients", {
   foodId: text("food_id").notNull().references(() => foods.id),
   quantityGrams: real("quantity_grams").notNull(),
 });
+
+export const diaryReceipts = sqliteTable("diary_receipts", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  receipt: text("receipt").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+}, table => [primaryKey({columns: [table.userId, table.receipt]})]);
 
 export const logs = sqliteTable("logs", {
   id: text("id").primaryKey(),

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { runMigrations } from "./db/index.js";
 import { registerAuth } from "./auth.js";
 import { registerFoodRoutes } from "./routes/foods.js";
+import { registerDiaryRoutes } from "./routes/diary.js";
 import { registerLogRoutes } from "./routes/logs.js";
 import { registerRecipeRoutes } from "./routes/recipes.js";
 import { registerWeightRoutes } from "./routes/weights.js";
@@ -71,6 +72,7 @@ await app.register(fastifyMultipart, {
 
 registerFoodRoutes(app);
 registerLogRoutes(app);
+registerDiaryRoutes(app);
 registerRecipeRoutes(app);
 registerWeightRoutes(app);
 registerCoachRoutes(app);
