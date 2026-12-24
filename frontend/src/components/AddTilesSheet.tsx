@@ -25,7 +25,7 @@ export default function AddTilesSheet({
         <>
       <div {...dragHandlers} className="px-4 pt-1 pb-2 flex items-center justify-between shrink-0 touch-none">
         <span className="text-sm font-medium text-white">Add to {categoryLabel}</span>
-        <button onClick={close} className="text-xs font-bold text-white">
+        <button type="button" onClick={close} className="min-h-11 min-w-11 text-xs font-bold text-white">
           Done
         </button>
       </div>

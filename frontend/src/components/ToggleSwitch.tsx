@@ -10,8 +10,8 @@ export default function ToggleSwitch({ on }: { on: boolean }) {
       }`}
     >
       <span
-        className={`inline-block h-5 w-5 rounded-full transition-transform ${
-          on ? "translate-x-5 bg-black" : "translate-x-0.5 bg-muted"
+        className={`control-motion inline-block h-5 w-5 rounded-full ${
+          on ? "translate-x-[22px] bg-black" : "translate-x-0.5 bg-muted"
         }`}
       />
     </span>

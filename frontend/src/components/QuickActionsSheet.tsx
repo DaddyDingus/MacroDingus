@@ -225,14 +225,14 @@ function QuickActionsSheet({ onClose }: { onClose: () => void }) {
                             />
                           </span>
                           <span className="text-sm text-white flex-1 truncate min-w-0">{s.label}</span>
-                          <button onClick={() => toggle(id)} aria-label={`Remove ${s.label} from Dashboard`} className="shrink-0 p-1">
+                          <button type="button" onClick={() => toggle(id)} aria-label={`Remove ${s.label} from Dashboard`} className="shrink-0 min-h-11 p-1">
                             <ToggleSwitch on={true} />
                           </button>
                           <button
                             onPointerDown={(e) => pinnedDrag.start(e, id, i, shortcuts.length - 1)}
                             aria-label={`Reorder ${s.label}`}
                             data-no-sheet-drag
-                            className="text-muted shrink-0 p-1 touch-none cursor-grab active:cursor-grabbing"
+                            className="text-muted shrink-0 min-h-11 min-w-11 grid place-items-center touch-none cursor-grab active:cursor-grabbing"
                           >
                             <GripVertical size={18} strokeWidth={2} />
                           </button>
@@ -293,7 +293,7 @@ function QuickActionsSheet({ onClose }: { onClose: () => void }) {
                               onClick={() => toggle(s.id)}
                               disabled={disabled}
                               aria-label={`Add ${s.label} to Dashboard`}
-                              className="shrink-0 p-1 disabled:opacity-30"
+                              className="shrink-0 min-h-11 p-1 disabled:opacity-30"
                             >
                               <ToggleSwitch on={false} />
                             </button>
@@ -301,7 +301,7 @@ function QuickActionsSheet({ onClose }: { onClose: () => void }) {
                               onPointerDown={(e) => moreListDrag.start(e, s.id, i, more.length - 1)}
                               aria-label={`Reorder ${s.label}`}
                               data-no-sheet-drag
-                              className="text-muted shrink-0 p-1 touch-none cursor-grab active:cursor-grabbing"
+                              className="text-muted shrink-0 min-h-11 min-w-11 grid place-items-center touch-none cursor-grab active:cursor-grabbing"
                             >
                               <GripVertical size={18} strokeWidth={2} />
                             </button>

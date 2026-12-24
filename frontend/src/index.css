@@ -10,6 +10,11 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Keep the hit area stationary while the thumb or selection marker moves. */
+@media (prefers-reduced-motion: no-preference) {
+  .control-motion { transition: transform 220ms cubic-bezier(.24, 1.34, .4, 1); }
+}
+
 @layer components {
   .app-pull-refresh {
     position: fixed;
