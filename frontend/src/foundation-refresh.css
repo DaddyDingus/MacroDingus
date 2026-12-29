@@ -1,3 +1,5 @@
+/* Android already insets the WebView below the status bar and cutout. */
+:root[data-native-app="true"] .foundation-refresh { top: 10px; }
 .foundation-refresh {
   position: fixed; box-sizing: border-box;
   top: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 10px);
